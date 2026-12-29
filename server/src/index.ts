@@ -2,6 +2,7 @@ import pino from 'pino';
 import { createApp } from './app.js';
 import { ConfigError, loadConfig, type AppConfig } from './config/env.js';
 import { connectDb, disconnectDb } from './db/mongo.js';
+import type { JobQueue } from './services/jobs/jobQueue.js';
 import { ensureStorageDirs } from './utils/filesystem.js';
 import { loadDotEnvIfPresent } from './utils/env.js';
 
@@ -29,6 +30,9 @@ async function main(): Promise<void> {
   await connectDb(config.mongodbUri);
 
   const app = createApp(config, { logger });
+  const jobQueue = app.locals.jobQueue as JobQueue;
+  await jobQueue.ready;
+
   const server = app.listen(config.port, config.host, () => {
     logger.info(
       {
@@ -57,7 +61,12 @@ async function main(): Promise<void> {
       if (closeErr) {
         logger.error({ err: closeErr }, 'Error closing HTTP server');
       }
-      disconnectDb()
+      jobQueue
+        .stop()
+        .catch((queueErr: unknown) => {
+          logger.error({ err: queueErr }, 'Error stopping job queue');
+        })
+        .then(() => disconnectDb())
         .catch((dbErr: unknown) => {
           logger.error({ err: dbErr }, 'Error disconnecting MongoDB');
         })

@@ -1,7 +1,8 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
 import { TRACK_STORAGE_STATES } from '../models/Track.js';
+import type { JobQueue } from '../services/jobs/jobQueue.js';
 import {
   decodeTrackCursor,
   isValidTrackCursor,
@@ -13,6 +14,8 @@ import {
   listTracks,
   updateTrack,
 } from '../services/library/trackService.js';
+import { MEDIA_PRESETS } from '../services/media/presets.js';
+import { youtubeUrlSchema } from '../services/media/url.js';
 
 const objectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid id');
 
@@ -31,6 +34,11 @@ const listQuerySchema = z.strictObject({
 });
 
 const trackIdParamsSchema = z.object({ id: objectIdSchema });
+
+const importBodySchema = z.strictObject({
+  url: youtubeUrlSchema,
+  preset: z.enum(MEDIA_PRESETS),
+});
 
 const patchBodySchema = z
   .strictObject({
@@ -56,10 +64,31 @@ const patchBodySchema = z
 
 type ListQuery = z.infer<typeof listQuerySchema>;
 type TrackIdParams = z.infer<typeof trackIdParamsSchema>;
+type ImportBody = z.infer<typeof importBodySchema>;
 type PatchBody = z.infer<typeof patchBodySchema>;
 
-export function createTracksRouter(): Router {
+export interface TracksRouterDeps {
+  jobQueue: JobQueue;
+  importRateLimiter: RequestHandler;
+}
+
+export function createTracksRouter(deps: TracksRouterDeps): Router {
+  const { jobQueue, importRateLimiter } = deps;
   const router = Router();
+
+  router.post(
+    '/import',
+    importRateLimiter,
+    validate({ body: importBodySchema }),
+    async (req, res) => {
+      const body = req.validated!.body as ImportBody;
+      const { jobId } = await jobQueue.enqueue('import_url', {
+        url: body.url,
+        preset: body.preset,
+      });
+      res.status(202).json({ jobId });
+    },
+  );
 
   router.get('/', validate({ query: listQuerySchema }), async (req, res) => {
     const query = req.validated!.query as ListQuery;

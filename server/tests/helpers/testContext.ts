@@ -9,6 +9,8 @@ import { createApp } from '../../src/app.js';
 import { loadConfig, type AppConfig } from '../../src/config/env.js';
 import { connectDb } from '../../src/db/mongo.js';
 import type { AuthRateLimits } from '../../src/services/auth/rateLimit.js';
+import type { JobQueue } from '../../src/services/jobs/jobQueue.js';
+import type { ImportRateLimits } from '../../src/services/media/rateLimit.js';
 import { ensureStorageDirs } from '../../src/utils/filesystem.js';
 import { createCaptureMailer, type CaptureMailer } from './captureMailer.js';
 import { validEnv } from './env.js';
@@ -23,12 +25,20 @@ export interface TestContext {
   app: Express;
   config: AppConfig;
   mailer: CaptureMailer;
+  jobQueue: JobQueue;
   close: () => Promise<void>;
 }
 
 export interface TestContextOptions {
   authRateLimits?: Partial<AuthRateLimits>;
+  importRateLimits?: Partial<ImportRateLimits>;
+  beforeAppStart?: (config: AppConfig) => Promise<void> | void;
 }
+
+const TEST_IMPORT_RATE_LIMIT_DEFAULTS: ImportRateLimits = {
+  windowMs: 15 * 60 * 1000,
+  max: 10_000,
+};
 
 const TEST_RATE_LIMIT_DEFAULTS: AuthRateLimits = {
   windowMs: 15 * 60 * 1000,
@@ -173,7 +183,11 @@ export async function createTestContext(
       }),
     );
     await connectDb(config.mongodbUri);
+    await options.beforeAppStart?.(config);
   } catch (err) {
+    if (mongoose.connection.readyState !== 0) {
+      await mongoose.disconnect().catch(() => undefined);
+    }
     await stopMongod(mongod);
     await fs.rm(storageDir, { recursive: true, force: true });
     throw err;
@@ -183,11 +197,19 @@ export async function createTestContext(
   const app = createApp(config, {
     mailer,
     authRateLimits: { ...TEST_RATE_LIMIT_DEFAULTS, ...options.authRateLimits },
+    importRateLimits: {
+      ...TEST_IMPORT_RATE_LIMIT_DEFAULTS,
+      ...options.importRateLimits,
+    },
   });
+  const jobQueue = app.locals.jobQueue as JobQueue;
+  await jobQueue.ready;
+
   let closed = false;
   const close = async (): Promise<void> => {
     if (closed) return;
     closed = true;
+    await jobQueue.stop().catch(() => undefined);
     try {
       await mongoose.connection.dropDatabase();
     } finally {
@@ -197,5 +219,5 @@ export async function createTestContext(
     await fs.rm(storageDir, { recursive: true, force: true });
   };
 
-  return { app, config, mailer, close };
+  return { app, config, mailer, jobQueue, close };
 }

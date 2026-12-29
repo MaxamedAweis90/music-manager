@@ -10,6 +10,7 @@ import { createRequestLogger } from './middleware/requestLogger.js';
 import { createRequireAuth } from './middleware/requireAuth.js';
 import { createAuthProtectedRouter, createAuthPublicRouter } from './routes/auth.js';
 import { createHealthRouter } from './routes/health.js';
+import { createJobsRouter } from './routes/jobs.js';
 import { createTracksRouter } from './routes/tracks.js';
 import { createAuthService } from './services/auth/authService.js';
 import { createDefaultMailer, type Mailer } from './services/auth/mailer.js';
@@ -17,11 +18,20 @@ import {
   createAuthRateLimiters,
   type AuthRateLimits,
 } from './services/auth/rateLimit.js';
+import { JobQueue } from './services/jobs/jobQueue.js';
+import { createJobEventHub } from './services/jobs/sseHub.js';
+import { createImportJobHandler } from './services/media/importService.js';
+import {
+  createImportRateLimiter,
+  type ImportRateLimits,
+} from './services/media/rateLimit.js';
 
 export interface AppDependencies {
   logger?: Logger;
   mailer?: Mailer;
   authRateLimits?: Partial<AuthRateLimits>;
+  importRateLimits?: Partial<ImportRateLimits>;
+  sseHeartbeatMs?: number;
 }
 
 export const API_PREFIX = '/api/v1';
@@ -34,7 +44,20 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
   const rateLimiters = createAuthRateLimiters(deps.authRateLimits);
   const requireAuth = createRequireAuth(authService, config.cookieSecure);
 
+  const jobEventHub = createJobEventHub();
+  const jobQueue = new JobQueue({
+    concurrency: config.queueConcurrency,
+    timeoutMs: config.importTimeoutMs,
+    storageDir: config.storageDir,
+    logger,
+    hub: jobEventHub,
+    handlers: { import_url: createImportJobHandler({ config }) },
+  });
+  const importRateLimiter = createImportRateLimiter(deps.importRateLimits);
+
   const app = express();
+  app.locals.jobQueue = jobQueue;
+  app.locals.jobEventHub = jobEventHub;
   app.disable('x-powered-by');
 
   app.use(helmet());
@@ -61,7 +84,18 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
     `${API_PREFIX}/auth`,
     createAuthProtectedRouter({ authService, cookieSecure: config.cookieSecure }),
   );
-  app.use(`${API_PREFIX}/tracks`, createTracksRouter());
+  app.use(
+    `${API_PREFIX}/jobs`,
+    createJobsRouter({
+      hub: jobEventHub,
+      heartbeatMs: deps.sseHeartbeatMs ?? 15_000,
+      logger,
+    }),
+  );
+  app.use(
+    `${API_PREFIX}/tracks`,
+    createTracksRouter({ jobQueue, importRateLimiter }),
+  );
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

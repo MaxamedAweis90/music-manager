@@ -33,6 +33,10 @@ describe('loadConfig', () => {
     expect(config.host).toBe('127.0.0.1');
     expect(config.port).toBe(4000);
     expect(config.queueConcurrency).toBe(1);
+    expect(config.ytDlpBin).toBe('yt-dlp');
+    expect(config.ffmpegBin).toBe('ffmpeg');
+    expect(config.ffprobeBin).toBe('ffprobe');
+    expect(config.importTimeoutMs).toBe(600_000);
     expect(config.storageDir).toBe(path.resolve(process.cwd(), '../storage'));
     expect(config.smtp.transport).toBe('json');
   });
@@ -82,6 +86,8 @@ describe('loadConfig', () => {
     ['non-mongo MONGODB_URI', { MONGODB_URI: 'http://localhost:27017/db' }, 'MONGODB_URI'],
     ['out-of-range PORT', { PORT: '70000' }, 'PORT'],
     ['QUEUE_CONCURRENCY above max', { QUEUE_CONCURRENCY: '3' }, 'QUEUE_CONCURRENCY'],
+    ['IMPORT_TIMEOUT_MS below min', { IMPORT_TIMEOUT_MS: '50' }, 'IMPORT_TIMEOUT_MS'],
+    ['empty YT_DLP_BIN', { YT_DLP_BIN: '' }, 'YT_DLP_BIN'],
     ['bad SMTP_SECURE', { SMTP_SECURE: 'maybe' }, 'SMTP_SECURE'],
     ['bad MAIL_TRANSPORT', { MAIL_TRANSPORT: 'sendmail' }, 'MAIL_TRANSPORT'],
     [

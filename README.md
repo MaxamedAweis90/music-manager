@@ -4,8 +4,8 @@ Self-hosted, single-user web music manager: ingest audio from YouTube with `yt-d
 `FFmpeg`, compress it, store it on local Linux disk and/or MongoDB GridFS, and stream it in
 a persistent web player.
 
-> Status: **Phase 4 complete** (Track model + library metadata API). Media import,
-> streaming, and storage sync arrive in later phases — see the plan.
+> Status: **Phase 5 complete** (Job queue + single-URL import pipeline). Streaming and
+> storage sync arrive in later phases — see the plan.
 
 ## Documentation
 
@@ -116,6 +116,25 @@ Tracks API (`/api/v1/tracks`, session required):
 - `PATCH /tracks/:id` `{ title?, artist?, album?, categoryIds? }` → `{ track }`
   (strict: metadata + categories only)
 - `DELETE /tracks/:id` → `{ success: true }` (metadata only for now; files handled in Phase 7)
+- `POST /tracks/import` `{ url, preset }` → `202 { jobId }` (rate-limited: 10 requests / 15
+  min per IP). `url` must be an allowlisted YouTube host; `preset` is one of
+  `mp3_192`, `mp3_128`, `opus_96`, `opus_64`, `copy`. Jobs run sequentially through the
+  Mongo-backed in-memory queue, write to `storage/tmp/<jobId>/`, then atomically move
+  verified audio + WebP cover into `storage/tracks/` and `storage/covers/`. Temp files are
+  cleaned on success, failure, timeout, and cancellation.
+
+Jobs API (`/api/v1/jobs`, session required):
+- `GET /jobs?status=&limit=` → `{ items }` (newest first, limit 1–100 default 20)
+- `GET /jobs/:id` → `{ job }` (explicit DTO; stored payload omitted)
+- `GET /jobs/:id/events` → SSE stream (`text/event-stream`). Emits `queued`,
+  `downloading`, `transcoding`, `completed`, `failed` events with `jobId`, `stage`,
+  `progress` (plus `message`, `trackId`, or `error` when present), sends an initial
+  snapshot, periodic `: heartbeat` comments, and closes after a terminal event.
+
+Media env vars (optional): `YT_DLP_BIN` (`yt-dlp`), `FFMPEG_BIN` (`ffmpeg`),
+`FFPROBE_BIN` (`ffprobe`), `IMPORT_TIMEOUT_MS` (`600000`). On startup the queue marks stale
+`running` jobs as failed (`JOB_INTERRUPTED`), clears leftover `storage/tmp/*` entries, and
+requeues persisted `queued` jobs.
 
 Requirements (installed on the Linux host): Node.js + npm, MongoDB, `ffmpeg`, `ffprobe`,
 `yt-dlp`, and a Gmail account with 2-Step Verification + App Password.

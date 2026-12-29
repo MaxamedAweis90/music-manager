@@ -22,6 +22,10 @@ const envSchema = z
       ),
     STORAGE_DIR: z.string().trim().min(1).default('../storage'),
     QUEUE_CONCURRENCY: z.coerce.number().int().min(1).max(2).default(1),
+    YT_DLP_BIN: z.string().trim().min(1).default('yt-dlp'),
+    FFMPEG_BIN: z.string().trim().min(1).default('ffmpeg'),
+    FFPROBE_BIN: z.string().trim().min(1).default('ffprobe'),
+    IMPORT_TIMEOUT_MS: z.coerce.number().int().min(100).max(3_600_000).default(600_000),
     STARTER_EMAIL: emailSchema,
     STARTER_PASSWORD: z.string().max(128).default(''),
     AUTH_PEPPER: z.string().min(32, 'must be at least 32 characters'),
@@ -73,6 +77,10 @@ export interface AppConfig {
   mongodbUri: string;
   storageDir: string;
   queueConcurrency: number;
+  ytDlpBin: string;
+  ffmpegBin: string;
+  ffprobeBin: string;
+  importTimeoutMs: number;
   starterEmail: string;
   starterPassword: string;
   authPepper: string;
@@ -110,6 +118,10 @@ export function loadConfig(raw: NodeJS.ProcessEnv = process.env): AppConfig {
     mongodbUri: env.MONGODB_URI,
     storageDir: path.resolve(process.cwd(), env.STORAGE_DIR),
     queueConcurrency: env.QUEUE_CONCURRENCY,
+    ytDlpBin: env.YT_DLP_BIN,
+    ffmpegBin: env.FFMPEG_BIN,
+    ffprobeBin: env.FFPROBE_BIN,
+    importTimeoutMs: env.IMPORT_TIMEOUT_MS,
     starterEmail: env.STARTER_EMAIL,
     starterPassword: env.STARTER_PASSWORD,
     authPepper: env.AUTH_PEPPER,
