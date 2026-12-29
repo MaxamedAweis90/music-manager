@@ -541,7 +541,7 @@ describe('PATCH /api/v1/tracks/:id', () => {
 });
 
 describe('DELETE /api/v1/tracks/:id', () => {
-  it('deletes only the Mongo metadata record and leaves files untouched', async () => {
+  it('deletes the Mongo metadata record and its local files', async () => {
     const fileName = 'phase4-delete-test.mp3';
     const tracksDir = path.join(ctx.config.storageDir, 'tracks');
     await fs.mkdir(tracksDir, { recursive: true });
@@ -557,7 +557,7 @@ describe('DELETE /api/v1/tracks/:id', () => {
 
     expect(await TrackModel.findById(fixture._id).lean().exec()).toBeNull();
     expect(await TrackModel.findById(other._id).lean().exec()).not.toBeNull();
-    expect(await fs.readFile(filePath, 'utf8')).toBe('audio-bytes');
+    await expect(fs.access(filePath)).rejects.toThrow();
 
     const second = await agent.delete(`/api/v1/tracks/${fixture._id.toString()}`);
     expect(second.status).toBe(404);

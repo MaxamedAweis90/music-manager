@@ -10,21 +10,28 @@ import {
   type TrackSort,
 } from '../services/library/cursor.js';
 import {
-  deleteTrackMetadata,
   getTrack,
   listTracks,
   updateTrack,
 } from '../services/library/trackService.js';
 import { MEDIA_PRESETS } from '../services/media/presets.js';
 import { youtubeUrlSchema } from '../services/media/url.js';
-import { sendFileResponse } from '../services/streaming/fileResponse.js';
+import { sendFileResponse, sendGridFSResponse } from '../services/streaming/fileResponse.js';
 import { parseRangeHeader } from '../services/streaming/range.js';
 import {
-  fileEtag,
   getTrackAudioResource,
   getTrackCoverResource,
   ifNoneMatchSatisfied,
+  resourceEtag,
+  resourceLastModified,
+  type TrackFileResource,
 } from '../services/streaming/streamService.js';
+import {
+  assertTrackStorageAction,
+  deleteTrackWithFiles,
+  STORAGE_JOB_TYPES,
+} from '../services/storage/syncService.js';
+import { STORAGE_ACTIONS } from '../services/storage/stateMachine.js';
 
 const objectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid id');
 
@@ -43,6 +50,10 @@ const listQuerySchema = z.strictObject({
 });
 
 const trackIdParamsSchema = z.object({ id: objectIdSchema });
+const storageActionParamsSchema = z.object({
+  id: objectIdSchema,
+  action: z.enum(STORAGE_ACTIONS),
+});
 
 const importBodySchema = z.strictObject({
   url: youtubeUrlSchema,
@@ -73,6 +84,7 @@ const patchBodySchema = z
 
 type ListQuery = z.infer<typeof listQuerySchema>;
 type TrackIdParams = z.infer<typeof trackIdParamsSchema>;
+type StorageActionParams = z.infer<typeof storageActionParamsSchema>;
 type ImportBody = z.infer<typeof importBodySchema>;
 type PatchBody = z.infer<typeof patchBodySchema>;
 
@@ -104,10 +116,7 @@ export function createTracksRouter(deps: TracksRouterDeps): Router {
     }
 
     if (parsed.kind === 'range') {
-      sendFileResponse(req, res, next, {
-        filePath: resource.filePath,
-        size: resource.size,
-        contentType: resource.contentType,
+      sendTrackResource(req, res, next, 'audio', resource, {
         status: 206,
         start: parsed.start,
         end: parsed.end,
@@ -119,10 +128,7 @@ export function createTracksRouter(deps: TracksRouterDeps): Router {
       return;
     }
 
-    sendFileResponse(req, res, next, {
-      filePath: resource.filePath,
-      size: resource.size,
-      contentType: resource.contentType,
+    sendTrackResource(req, res, next, 'audio', resource, {
       status: 200,
       acceptRanges: true,
     });
@@ -131,11 +137,11 @@ export function createTracksRouter(deps: TracksRouterDeps): Router {
   const serveCover: RequestHandler = async (req, res, next) => {
     const { id } = req.validated!.params as TrackIdParams;
     const resource = await getTrackCoverResource(storageDir, id);
-    const etag = fileEtag(resource.stat);
+    const etag = resourceEtag(resource);
     const cacheHeaders = {
       'Cache-Control': 'private, max-age=86400',
       ETag: etag,
-      'Last-Modified': resource.stat.mtime.toUTCString(),
+      'Last-Modified': resourceLastModified(resource).toUTCString(),
     };
 
     const rawIfNoneMatch = req.headers['if-none-match'];
@@ -151,13 +157,42 @@ export function createTracksRouter(deps: TracksRouterDeps): Router {
       return;
     }
 
-    sendFileResponse(req, res, next, {
-      filePath: resource.filePath,
-      size: resource.size,
-      contentType: resource.contentType,
+    sendTrackResource(req, res, next, 'cover', resource, {
       status: 200,
       headers: cacheHeaders,
     });
+  };
+
+  const sendTrackResource = (
+    req: Parameters<RequestHandler>[0],
+    res: Parameters<RequestHandler>[1],
+    next: Parameters<RequestHandler>[2],
+    kind: 'audio' | 'cover',
+    resource: TrackFileResource,
+    options: {
+      status: number;
+      start?: number;
+      end?: number;
+      acceptRanges?: boolean;
+      headers?: Record<string, string>;
+    },
+  ): void => {
+    if (resource.source === 'local') {
+      sendFileResponse(req, res, next, {
+        filePath: resource.filePath,
+        size: resource.size,
+        contentType: resource.contentType,
+        ...options,
+      });
+    } else {
+      sendGridFSResponse(req, res, next, {
+        kind,
+        fileId: resource.fileId,
+        size: resource.size,
+        contentType: resource.contentType,
+        ...options,
+      });
+    }
   };
 
   router.post(
@@ -187,6 +222,19 @@ export function createTracksRouter(deps: TracksRouterDeps): Router {
     });
     res.status(200).json(result);
   });
+
+  router.post(
+    '/:id/storage/:action',
+    validate({ params: storageActionParamsSchema }),
+    async (req, res) => {
+      const { id, action } = req.validated!.params as StorageActionParams;
+      await assertTrackStorageAction(id, action);
+      const { jobId } = await jobQueue.enqueue(STORAGE_JOB_TYPES[action], {
+        trackId: id,
+      });
+      res.status(202).json({ jobId });
+    },
+  );
 
   router.get(
     '/:id/stream',
@@ -234,7 +282,7 @@ export function createTracksRouter(deps: TracksRouterDeps): Router {
 
   router.delete('/:id', validate({ params: trackIdParamsSchema }), async (req, res) => {
     const { id } = req.validated!.params as TrackIdParams;
-    await deleteTrackMetadata(id);
+    await deleteTrackWithFiles(storageDir, id);
     res.status(200).json({ success: true });
   });
 

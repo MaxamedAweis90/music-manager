@@ -25,6 +25,7 @@ import {
   createImportRateLimiter,
   type ImportRateLimits,
 } from './services/media/rateLimit.js';
+import { createStorageJobHandlers } from './services/storage/syncService.js';
 
 export interface AppDependencies {
   logger?: Logger;
@@ -51,7 +52,10 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
     storageDir: config.storageDir,
     logger,
     hub: jobEventHub,
-    handlers: { import_url: createImportJobHandler({ config }) },
+    handlers: {
+      import_url: createImportJobHandler({ config }),
+      ...createStorageJobHandlers({ storageDir: config.storageDir }),
+    },
   });
   const importRateLimiter = createImportRateLimiter(deps.importRateLimits);
 

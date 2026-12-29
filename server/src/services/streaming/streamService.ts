@@ -1,16 +1,30 @@
-import fs from 'node:fs/promises';
 import type { Stats } from 'node:fs';
 import path from 'node:path';
+import type { Types } from 'mongoose';
 import { AppError } from '../../errors/AppError.js';
 import { TrackModel, type TrackDoc } from '../../models/Track.js';
+import { getGridFSFileInfo } from '../storage/gridfs.js';
+import { resolveInsideDirectory, statRegularFile } from '../storage/localFiles.js';
 
-export interface TrackFileResource {
+export interface LocalTrackFileResource {
+  source: 'local';
   track: TrackDoc;
   filePath: string;
   size: number;
   stat: Stats;
   contentType: string;
 }
+
+export interface GridFSTrackFileResource {
+  source: 'gridfs';
+  track: TrackDoc;
+  fileId: Types.ObjectId;
+  size: number;
+  uploadDate: Date;
+  contentType: string;
+}
+
+export type TrackFileResource = LocalTrackFileResource | GridFSTrackFileResource;
 
 const AUDIO_CONTENT_TYPES: Record<string, string> = {
   mp3: 'audio/mpeg',
@@ -46,31 +60,19 @@ export function audioContentType(track: Pick<TrackDoc, 'format' | 'localFile'>):
 
 export function coverContentType(
   track: Pick<TrackDoc, 'coverMime' | 'localCoverFile'>,
+  fallbackFileName?: string,
 ): string {
   const declared = track.coverMime?.split(';')[0]?.trim().toLowerCase();
   if (declared) {
     const isAllowed = Object.values(COVER_CONTENT_TYPES).includes(declared);
     if (isAllowed) return declared;
   }
-  const extension = track.localCoverFile ? extensionOf(track.localCoverFile) : '';
+  const extension = track.localCoverFile
+    ? extensionOf(track.localCoverFile)
+    : fallbackFileName
+      ? extensionOf(fallbackFileName)
+      : '';
   return COVER_CONTENT_TYPES[extension] ?? 'application/octet-stream';
-}
-
-function resolveInsideDirectory(baseDir: string, fileName: string): string | null {
-  if (!fileName || fileName.includes('\0') || path.isAbsolute(fileName)) return null;
-  const base = path.resolve(baseDir);
-  const resolved = path.resolve(base, fileName);
-  if (resolved === base || !resolved.startsWith(`${base}${path.sep}`)) return null;
-  return resolved;
-}
-
-async function statRegularFile(filePath: string): Promise<Stats | null> {
-  try {
-    const stat = await fs.stat(filePath);
-    return stat.isFile() ? stat : null;
-  } catch {
-    return null;
-  }
 }
 
 async function findTrack(trackId: string): Promise<TrackDoc> {
@@ -84,26 +86,39 @@ export async function getTrackAudioResource(
   trackId: string,
 ): Promise<TrackFileResource> {
   const track = await findTrack(trackId);
-  if (!track.localFile) {
-    throw new AppError(404, 'TRACK_AUDIO_NOT_FOUND', 'Audio file not found');
+  if (track.localFile) {
+    const filePath = resolveInsideDirectory(
+      path.join(storageDir, 'tracks'),
+      track.localFile,
+    );
+    const stat = filePath ? await statRegularFile(filePath) : null;
+    if (filePath && stat) {
+      return {
+        source: 'local',
+        track,
+        filePath,
+        size: stat.size,
+        stat,
+        contentType: audioContentType(track),
+      };
+    }
   }
 
-  const filePath = resolveInsideDirectory(
-    path.join(storageDir, 'tracks'),
-    track.localFile,
-  );
-  const stat = filePath ? await statRegularFile(filePath) : null;
-  if (!filePath || !stat) {
-    throw new AppError(404, 'TRACK_AUDIO_NOT_FOUND', 'Audio file not found');
+  if (track.gridfsAudioId) {
+    const info = await getGridFSFileInfo('audio', track.gridfsAudioId).catch(() => null);
+    if (info) {
+      return {
+        source: 'gridfs',
+        track,
+        fileId: track.gridfsAudioId,
+        size: info.length,
+        uploadDate: info.uploadDate,
+        contentType: audioContentType(track),
+      };
+    }
   }
 
-  return {
-    track,
-    filePath,
-    size: stat.size,
-    stat,
-    contentType: audioContentType(track),
-  };
+  throw new AppError(404, 'TRACK_AUDIO_NOT_FOUND', 'Audio file not found');
 }
 
 export async function getTrackCoverResource(
@@ -111,30 +126,52 @@ export async function getTrackCoverResource(
   trackId: string,
 ): Promise<TrackFileResource> {
   const track = await findTrack(trackId);
-  if (!track.localCoverFile) {
-    throw new AppError(404, 'TRACK_COVER_NOT_FOUND', 'Cover image not found');
+  if (track.localCoverFile) {
+    const filePath = resolveInsideDirectory(
+      path.join(storageDir, 'covers'),
+      track.localCoverFile,
+    );
+    const stat = filePath ? await statRegularFile(filePath) : null;
+    if (filePath && stat) {
+      return {
+        source: 'local',
+        track,
+        filePath,
+        size: stat.size,
+        stat,
+        contentType: coverContentType(track),
+      };
+    }
   }
 
-  const filePath = resolveInsideDirectory(
-    path.join(storageDir, 'covers'),
-    track.localCoverFile,
-  );
-  const stat = filePath ? await statRegularFile(filePath) : null;
-  if (!filePath || !stat) {
-    throw new AppError(404, 'TRACK_COVER_NOT_FOUND', 'Cover image not found');
+  if (track.gridfsCoverId) {
+    const info = await getGridFSFileInfo('cover', track.gridfsCoverId).catch(() => null);
+    if (info) {
+      return {
+        source: 'gridfs',
+        track,
+        fileId: track.gridfsCoverId,
+        size: info.length,
+        uploadDate: info.uploadDate,
+        contentType: coverContentType(track, info.filename),
+      };
+    }
   }
 
-  return {
-    track,
-    filePath,
-    size: stat.size,
-    stat,
-    contentType: coverContentType(track),
-  };
+  throw new AppError(404, 'TRACK_COVER_NOT_FOUND', 'Cover image not found');
 }
 
 export function fileEtag(stat: Pick<Stats, 'size' | 'mtimeMs'>): string {
   return `"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
+}
+
+export function resourceEtag(resource: TrackFileResource): string {
+  if (resource.source === 'local') return fileEtag(resource.stat);
+  return `"${resource.size.toString(16)}-${Math.trunc(resource.uploadDate.getTime()).toString(16)}"`;
+}
+
+export function resourceLastModified(resource: TrackFileResource): Date {
+  return resource.source === 'local' ? resource.stat.mtime : resource.uploadDate;
 }
 
 export function ifNoneMatchSatisfied(
