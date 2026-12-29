@@ -4,8 +4,8 @@ Self-hosted, single-user web music manager: ingest audio from YouTube with `yt-d
 `FFmpeg`, compress it, store it on local Linux disk and/or MongoDB GridFS, and stream it in
 a persistent web player.
 
-> Status: **Phase 7 complete** (dual-storage sync engine with GridFS + HTTP Range
-> streaming). UI wiring and remaining features arrive in later phases — see the plan.
+> Status: **Phase 8 complete** (Import & Library UI wired to the real backend). Player
+> audio engine, playlists, and remaining features arrive in later phases — see the plan.
 
 ## Documentation
 
@@ -81,6 +81,7 @@ npm run dev               # Vite dev server on http://localhost:5173 (proxies /a
 npm run typecheck
 npm run lint
 npm test                  # Vitest + Testing Library component tests
+npm run test:e2e          # Playwright happy-path (mocked API fixture; uses system Chrome when available)
 npm run build             # tsc --noEmit && vite build
 ```
 
@@ -91,6 +92,18 @@ mini-player that appears for the active or last-played track (`localStorage`) wi
 button. The mini-player expands into a full player with a circular cover disc, lyrics when
 available, a playlist queue switchable between list/grid views, and a disc-only mode.
 Decorative motion respects `prefers-reduced-motion`.
+
+**Import & Library (Phase 8):** the Import page accepts a YouTube URL, offers the five
+quality presets with short descriptions, submits `POST /tracks/import`, and follows the
+job over the authenticated SSE stream (`queued → downloading → transcoding →
+completed/failed`) with a link to the new track. The Library page uses TanStack Query
+infinite pagination with debounced search (`q`), storage-state filters, list/grid views,
+cover thumbnails, empty/loading/error states, and cursor **Load more**. Each track row has
+playback preview controls (wired to the existing player bar; real audio arrives in Phase
+9), legal storage actions (Push/Offload for `local_only`, Offload for `synced`, Pull for
+`db_only`) with live job progress, and a confirmation-dialog delete. Job completion and
+failure surface as toasts, and a 401 on either JSON or SSE requests drops cached auth and
+returns to sign-in.
 
 `GET http://127.0.0.1:4000/api/v1/health` → `{ "status": "ok", "db": "connected" }`.
 If your local MongoDB requires authentication, include credentials in `MONGODB_URI`

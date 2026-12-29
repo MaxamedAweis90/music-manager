@@ -5,6 +5,7 @@ import { authKeys } from './api/auth';
 import { setUnauthenticatedHandler } from './api/http';
 import AppShell from './components/AppShell';
 import ProtectedRoute from './components/ProtectedRoute';
+import { ToastProvider } from './components/ToastProvider';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ImportPage from './pages/ImportPage';
 import LibraryPage from './pages/LibraryPage';
@@ -25,22 +26,24 @@ export function AppRoutes() {
   }, [queryClient]);
 
   return (
-    <Routes>
-      <Route path="/" element={<Navigate to="/library" replace />} />
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+    <ToastProvider>
+      <Routes>
+        <Route path="/" element={<Navigate to="/library" replace />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
-      <Route element={<ProtectedRoute />}>
-        <Route element={<AppShell />}>
-          <Route path="/library" element={<LibraryPage />} />
-          <Route path="/import" element={<ImportPage />} />
-          <Route path="/playlists" element={<PlaylistsPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
+        <Route element={<ProtectedRoute />}>
+          <Route element={<AppShell />}>
+            <Route path="/library" element={<LibraryPage />} />
+            <Route path="/import" element={<ImportPage />} />
+            <Route path="/playlists" element={<PlaylistsPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+          </Route>
         </Route>
-      </Route>
 
-      <Route path="*" element={<NotFoundPage />} />
-    </Routes>
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </ToastProvider>
   );
 }
 

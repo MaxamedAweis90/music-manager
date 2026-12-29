@@ -36,6 +36,9 @@ describe('login flow', () => {
         authenticated = true;
         return jsonResponse({ status: 'authenticated' });
       }
+      if (url.startsWith('/api/v1/tracks')) {
+        return jsonResponse({ items: [], nextCursor: null });
+      }
       throw new Error(`Unexpected request: ${method} ${url}`);
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -62,7 +65,7 @@ describe('login flow', () => {
 
     expect(await screen.findByRole('heading', { name: 'Library' })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText(EMAIL)).toBeInTheDocument());
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
   });
 
   it('shows a clear error when the email or password is wrong', async () => {

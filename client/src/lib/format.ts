@@ -55,6 +55,15 @@ export function formatDuration(totalSeconds: number): string {
   return `${minutes}:${String(remainder).padStart(2, '0')}`;
 }
 
+export function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  const exponent = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const value = bytes / 1024 ** exponent;
+  const rounded = exponent === 0 ? Math.round(value) : value >= 10 ? value.toFixed(0) : value.toFixed(1);
+  return `${rounded} ${units[exponent]}`;
+}
+
 export function formatIp(ip: string): string {
   const trimmed = ip.trim();
   if (!trimmed) return 'IP address unknown';

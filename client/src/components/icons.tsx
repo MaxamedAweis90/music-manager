@@ -224,6 +224,42 @@ export function VolumeIcon(props: IconProps) {
   );
 }
 
+export function SearchIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <circle cx="10.8" cy="10.8" r="6.3" />
+      <path d="m15.5 15.5 4 4" />
+    </IconBase>
+  );
+}
+
+export function TrashIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M4.5 7h15M9.5 7V5.2A1.2 1.2 0 0 1 10.7 4h2.6a1.2 1.2 0 0 1 1.2 1.2V7" />
+      <path d="M6.5 7l.8 11.1A1.6 1.6 0 0 0 8.9 19.6h6.2a1.6 1.6 0 0 0 1.6-1.5L17.5 7" />
+      <path d="M10.2 10.5v5.5M13.8 10.5v5.5" />
+    </IconBase>
+  );
+}
+
+export function CheckIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="m5.5 12.4 4.2 4.2 8.8-9.2" />
+    </IconBase>
+  );
+}
+
+export function CloudIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M7.4 18.5h9.3a3.6 3.6 0 0 0 .4-7.2 5.5 5.5 0 0 0-10.5-1.4 4.3 4.3 0 0 0 .8 8.6Z" />
+      <path d="M12 11v4.2M10.2 13.2 12 15l1.8-1.8" />
+    </IconBase>
+  );
+}
+
 export function Spinner({ className = 'h-4 w-4' }: { className?: string }) {
   return (
     <svg className={`${className} uw-spin`} viewBox="0 0 24 24" fill="none" aria-hidden="true">

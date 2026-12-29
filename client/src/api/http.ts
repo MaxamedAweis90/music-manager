@@ -1,5 +1,10 @@
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/+$/, '');
 
+/** Resolves an API path against the configured API base (used for cookie-authenticated media/SSE URLs). */
+export function apiUrl(path: string): string {
+  return `${API_BASE_URL}${path}`;
+}
+
 export interface ApiErrorEnvelope {
   error: {
     code: string;
@@ -32,6 +37,11 @@ let unauthenticatedHandler: UnauthenticatedHandler | null = null;
  */
 export function setUnauthenticatedHandler(handler: UnauthenticatedHandler | null): void {
   unauthenticatedHandler = handler;
+}
+
+/** Lets non-JSON transports (such as SSE) report a 401 UNAUTHENTICATED response. */
+export function notifyUnauthenticated(): void {
+  unauthenticatedHandler?.();
 }
 
 export interface ApiRequestOptions {
@@ -72,7 +82,7 @@ export async function apiRequest<T>(
 
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
+    response = await fetch(apiUrl(path), {
       method,
       credentials: 'include',
       headers,
