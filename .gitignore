@@ -1,0 +1,43 @@
+# Dependencies / builds
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+.vite/
+
+# Environment & secrets (never commit; .env.example stays tracked)
+.env
+.env.*
+!.env.example
+
+# Runtime storage (keep directory placeholders, ignore user media)
+storage/tracks/*
+!storage/tracks/.gitkeep
+storage/covers/*
+!storage/covers/.gitkeep
+storage/tmp/*
+!storage/tmp/.gitkeep
+storage/quarantine/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Tests / coverage
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Editors / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Plans folder
+plans/
+/plans
+/docs
+docs/
