@@ -134,7 +134,7 @@ export function DevicesPanel() {
     return (
       <div
         role="status"
-        className="flex items-center gap-2.5 rounded-panel border border-line bg-surface px-5 py-6 text-sm text-muted"
+        className="uw-glass flex items-center gap-2.5 rounded-panel px-5 py-6 text-sm text-muted"
       >
         <Spinner className="h-4 w-4" />
         Loading devices and sessions…
@@ -169,21 +169,20 @@ export function DevicesPanel() {
 
       <section aria-labelledby="saved-devices-heading" className="space-y-3">
         <div>
-          <h3 id="saved-devices-heading" className="font-display text-lg font-semibold text-ink">
+          <h3 id="saved-devices-heading" className="font-display text-lg font-semibold tracking-[-0.025em] text-ink">
             Saved devices
           </h3>
           <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted">
-            Trusted browsers skip email codes for 90 days. New-device sign-in alerts are skipped
-            for the main device. Up to 5 saved devices can exist at once.
+            Trusted browsers skip email codes for 90 days. Up to 5.
           </p>
         </div>
 
         {devices.length === 0 ? (
-          <div className="rounded-panel border border-dashed border-line bg-surface p-5 text-sm leading-relaxed text-muted">
-            No saved devices yet. Choose “Save this device” during sign-in to trust a browser.
+          <div className="rounded-panel border border-dashed border-white/15 bg-white/[0.025] p-5 text-sm leading-relaxed text-muted">
+            No saved devices yet.
           </div>
         ) : (
-          <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
+          <ul className="uw-glass divide-y divide-white/[0.08] overflow-hidden rounded-panel">
             {devices.map((device) => {
               const isEditing = editingId === device.id;
               const renamePending = busy === `rename:${device.id}`;
@@ -304,12 +303,11 @@ export function DevicesPanel() {
       <section aria-labelledby="active-sessions-heading" className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h3 id="active-sessions-heading" className="font-display text-lg font-semibold text-ink">
+            <h3 id="active-sessions-heading" className="font-display text-lg font-semibold tracking-[-0.025em] text-ink">
               Active sessions
             </h3>
             <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted">
-              Every browser currently signed in. Revoking a session locks that browser out
-              immediately. Unsaved sessions end after 12 hours.
+              Revoke any browser you no longer use. Unsaved sessions end after 12 hours.
             </p>
           </div>
           {otherSessionCount > 0 ? (
@@ -325,11 +323,11 @@ export function DevicesPanel() {
         </div>
 
         {sessions.length === 0 ? (
-          <div className="rounded-panel border border-dashed border-line bg-surface p-5 text-sm text-muted">
+          <div className="rounded-panel border border-dashed border-white/15 bg-white/[0.025] p-5 text-sm text-muted">
             No active sessions.
           </div>
         ) : (
-          <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
+          <ul className="uw-glass divide-y divide-white/[0.08] overflow-hidden rounded-panel">
             {sessions.map((session) => (
               <li key={session.id} className="p-4 sm:p-5">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">

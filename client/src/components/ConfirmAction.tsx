@@ -63,10 +63,10 @@ export function ConfirmAction({
         disabled={pending}
         aria-label={confirmAriaLabel}
         className={cx(
-          'inline-flex min-h-9 items-center justify-center rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55',
+          'inline-flex min-h-9 items-center justify-center rounded-full border border-white/15 px-3.5 py-1.5 text-xs font-semibold text-white transition-[filter] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-55',
           tone === 'danger'
-            ? 'bg-danger text-white hover:bg-[#8f3124]'
-            : 'bg-spruce text-white hover:bg-spruce-deep',
+            ? 'bg-[linear-gradient(135deg,#ff6b6b,#a81f18)] shadow-[0_10px_28px_-12px_rgba(255,107,107,0.7)]'
+            : 'uw-cta',
         )}
       >
         {pending ? 'Working…' : confirmLabel}

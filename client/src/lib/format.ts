@@ -43,6 +43,18 @@ export function formatRelativeTime(iso: string, now: number = Date.now()): strin
   return dateFormatter.format(date);
 }
 
+export function formatDuration(totalSeconds: number): string {
+  if (!Number.isFinite(totalSeconds) || totalSeconds < 0) return '0:00';
+  const seconds = Math.floor(totalSeconds);
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const remainder = seconds % 60;
+  if (hours > 0) {
+    return `${hours}:${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`;
+  }
+  return `${minutes}:${String(remainder).padStart(2, '0')}`;
+}
+
 export function formatIp(ip: string): string {
   const trimmed = ip.trim();
   if (!trimmed) return 'IP address unknown';

@@ -1,36 +1,43 @@
 @import 'tailwindcss';
 
 @theme {
-  --font-sans: 'Work Sans Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-display: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif;
+  --font-sans: 'Manrope Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Sora Variable', ui-sans-serif, system-ui, sans-serif;
 
-  --color-mist: #edf1ea;
-  --color-surface: #f8faf5;
-  --color-ink: #142c2b;
-  --color-spruce: #0e4b46;
-  --color-spruce-deep: #0a3834;
-  --color-spruce-soft: #d7e4df;
-  --color-signal: #c97a1e;
-  --color-signal-soft: #f6e3c8;
-  --color-muted: #586b66;
-  --color-line: #cbd7d0;
-  --color-danger: #a63a2b;
-  --color-danger-soft: #f9e3dd;
+  --color-void: #070205;
+  --color-abyss: #0e0307;
+  --color-cell: #18060d;
+  --color-wine: #2a0a16;
+  --color-crimson: #d91e45;
+  --color-crimson-deep: #9c0f2d;
+  --color-rose: #ff5c82;
+  --color-rose-soft: #ffd3de;
+  --color-ember: #ffb56e;
+  --color-ember-soft: #3a1a0c;
 
-  --radius-field: 0.75rem;
-  --radius-panel: 1.25rem;
+  --color-ink: #fff3f5;
+  --color-muted: #c6a5ae;
+  --color-line: #3a1823;
+  --color-success: #8ef0c8;
+  --color-success-soft: #0e2e27;
+  --color-danger: #ff7b6e;
+  --color-danger-soft: #3a1215;
+
+  --radius-field: 1rem;
+  --radius-panel: 1.75rem;
+  --radius-pill: 999px;
 }
 
 @layer base {
   html {
-    color-scheme: light;
-    background-color: var(--color-mist);
+    color-scheme: dark;
+    background-color: var(--color-void);
   }
 
   body {
     margin: 0;
     min-height: 100dvh;
-    background-color: var(--color-mist);
+    background-color: var(--color-void);
     color: var(--color-ink);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
@@ -39,23 +46,29 @@
 
   h1,
   h2,
+  h3,
   .font-display {
-    font-variation-settings: 'SOFT' 25, 'WONK' 1;
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
   }
 
   ::selection {
-    background-color: var(--color-signal-soft);
-    color: var(--color-spruce-deep);
+    background-color: color-mix(in srgb, var(--color-crimson) 70%, transparent);
+    color: #fff;
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-signal);
-    outline-offset: 2px;
+    outline: 2px solid var(--color-ember);
+    outline-offset: 3px;
   }
 
   button,
   input {
     font: inherit;
+  }
+
+  input[type='checkbox'] {
+    accent-color: var(--color-crimson);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -70,27 +83,168 @@
   }
 }
 
+@layer components {
+  .uw-glass {
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.018));
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow:
+      0 30px 90px -30px rgba(0, 0, 0, 0.9),
+      0 0 0 1px rgba(255, 92, 130, 0.04) inset,
+      0 1px 0 rgba(255, 255, 255, 0.12) inset;
+    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(24px);
+  }
+
+  .uw-deck {
+    background:
+      radial-gradient(120% 90% at 12% 0%, rgba(217, 30, 69, 0.16), transparent 52%),
+      linear-gradient(150deg, rgba(36, 10, 20, 0.9), rgba(11, 3, 7, 0.92));
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow:
+      0 50px 140px -40px rgba(0, 0, 0, 0.95),
+      0 0 100px -50px rgba(217, 30, 69, 0.55),
+      0 1px 0 rgba(255, 255, 255, 0.14) inset;
+    -webkit-backdrop-filter: blur(28px);
+    backdrop-filter: blur(28px);
+  }
+
+  .uw-input {
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: var(--color-ink);
+    transition:
+      border-color 160ms ease,
+      background-color 160ms ease,
+      box-shadow 160ms ease;
+  }
+
+  .uw-input::placeholder {
+    color: color-mix(in srgb, var(--color-muted) 62%, transparent);
+  }
+
+  .uw-input:hover {
+    border-color: rgba(255, 181, 110, 0.35);
+  }
+
+  .uw-input:focus {
+    outline: none;
+    border-color: color-mix(in srgb, var(--color-ember) 70%, transparent);
+    background: rgba(255, 255, 255, 0.065);
+    box-shadow: 0 0 0 4px rgba(255, 181, 110, 0.14);
+  }
+
+  .uw-cta {
+    background: linear-gradient(120deg, #ff4d76 0%, #d91e45 48%, #9c0f2d 100%);
+    box-shadow:
+      0 12px 34px -10px rgba(255, 61, 105, 0.65),
+      0 1px 0 rgba(255, 255, 255, 0.35) inset;
+  }
+
+  .uw-cta:hover {
+    filter: brightness(1.08);
+  }
+
+  .uw-signal-text {
+    color: var(--color-ember);
+  }
+
+  .uw-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+  }
+
+  .uw-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .uw-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .uw-scroll::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+    background-clip: padding-box;
+  }
+}
+
 @keyframes uw-rise {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(14px) scale(0.985);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
-}
-
-.uw-rise {
-  animation: uw-rise 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.uw-spin {
-  animation: uw-spin 0.8s linear infinite;
 }
 
 @keyframes uw-spin {
   to {
     transform: rotate(360deg);
   }
+}
+
+@keyframes uw-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(2.5%, -2%, 0) scale(1.05);
+  }
+}
+
+@keyframes uw-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes uw-pulse-soft {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes uw-shimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+.uw-rise {
+  animation: uw-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.uw-spin {
+  animation: uw-spin 0.8s linear infinite;
+}
+
+.uw-spin-slow {
+  animation: uw-spin 26s linear infinite;
+}
+
+.uw-drift {
+  animation: uw-drift 18s ease-in-out infinite;
+}
+
+.uw-orbit {
+  animation: uw-orbit 42s linear infinite;
+  transform-origin: 50% 50%;
+}
+
+.uw-pulse-soft {
+  animation: uw-pulse-soft 5s ease-in-out infinite;
 }

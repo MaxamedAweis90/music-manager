@@ -1,5 +1,5 @@
-import '@fontsource-variable/fraunces/full.css';
-import '@fontsource-variable/work-sans';
+import '@fontsource-variable/sora';
+import '@fontsource-variable/manrope';
 import './index.css';
 
 import { QueryClientProvider } from '@tanstack/react-query';

@@ -84,6 +84,14 @@ npm test                  # Vitest + Testing Library component tests
 npm run build             # tsc --noEmit && vite build
 ```
 
+Client UI: dark-red **Ember Signal Deck** aesthetic — Sora + Manrope type, cosmic backdrop
+with folded crimson ribbons and star specks, fixed floating glass deck (only the center
+content scrolls), glowing pill navigation, mobile bottom dock, and a separate floating
+mini-player that appears for the active or last-played track (`localStorage`) with a stop
+button. The mini-player expands into a full player with a circular cover disc, lyrics when
+available, a playlist queue switchable between list/grid views, and a disc-only mode.
+Decorative motion respects `prefers-reduced-motion`.
+
 `GET http://127.0.0.1:4000/api/v1/health` → `{ "status": "ok", "db": "connected" }`.
 If your local MongoDB requires authentication, include credentials in `MONGODB_URI`
 (e.g. `mongodb://user:pass@127.0.0.1:27017/ugaaswave?authSource=admin`).

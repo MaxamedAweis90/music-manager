@@ -125,7 +125,7 @@ export default function LoginPage() {
     <AuthLayout>
       <AuthHeading
         title="Sign in"
-        description="Use the owner's email and password. New devices confirm with a 6-digit email code."
+        description="Owner account. New devices verify by email."
       />
 
       {notice && !error ? (
@@ -174,7 +174,7 @@ export default function LoginPage() {
           <Link
             to="/forgot-password"
             onClick={() => setAuthNotice(null)}
-            className="rounded-sm text-sm font-medium text-spruce underline decoration-spruce/30 underline-offset-4 hover:decoration-spruce"
+            className="rounded-sm text-sm font-semibold text-ember underline decoration-ember/30 underline-offset-4 transition-colors hover:text-rose hover:decoration-rose"
           >
             Forgot password?
           </Link>
@@ -190,9 +190,8 @@ export default function LoginPage() {
         </Button>
       </form>
 
-      <p className="mt-8 border-t border-line pt-5 text-xs leading-relaxed text-muted">
-        There is no sign-up. Access is limited to the single starter account configured on this
-        server.
+      <p className="mt-8 border-t border-white/10 pt-5 text-xs leading-relaxed text-muted/80">
+        Single-owner access. No sign-up.
       </p>
     </AuthLayout>
   );
@@ -283,7 +282,7 @@ function OtpStep({
         description={
           <>
             Enter the 6-digit code sent to <span className="font-medium text-ink">{email}</span>.
-            The code expires in 10 minutes.
+            Expires in 10 minutes.
           </>
         }
       />
@@ -319,7 +318,7 @@ function OtpStep({
           />
         </FormField>
 
-        <div className="rounded-field border border-line bg-surface px-3.5 py-3">
+        <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3.5">
           <div className="flex items-start gap-3">
             <input
               id="save-device"
@@ -328,15 +327,14 @@ function OtpStep({
               checked={saveDevice}
               onChange={(event) => setSaveDevice(event.target.checked)}
               aria-describedby="save-device-hint"
-              className="mt-0.5 h-5 w-5 shrink-0 rounded border-line accent-[#0e4b46]"
+              className="mt-0.5 h-5 w-5 shrink-0 rounded border-white/20 accent-[#d91e45]"
             />
             <div className="space-y-1">
               <label htmlFor="save-device" className="block cursor-pointer text-sm font-medium text-ink">
                 Save this device
               </label>
               <p id="save-device-hint" className="text-xs leading-relaxed text-muted">
-                Skip email codes on this browser for 90 days. Leave unchecked on shared or public
-                computers.
+                Skip email codes here for 90 days. Leave unchecked on shared devices.
               </p>
             </div>
           </div>
@@ -356,7 +354,7 @@ function OtpStep({
         <button
           type="button"
           onClick={onBack}
-          className="rounded-sm font-medium text-spruce underline decoration-spruce/30 underline-offset-4 hover:decoration-spruce"
+          className="rounded-sm text-sm font-semibold text-ember underline decoration-ember/30 underline-offset-4 transition-colors hover:text-rose hover:decoration-rose"
         >
           Use a different account
         </button>

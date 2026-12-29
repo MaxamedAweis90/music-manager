@@ -94,7 +94,7 @@ export default function ForgotPasswordPage() {
     <AuthLayout>
       <AuthHeading
         title="Reset your password"
-        description="Request a 6-digit reset code by email. Resetting the password signs out every device."
+        description="Request a 6-digit reset code by email."
       />
 
       {status && !error ? (
@@ -138,7 +138,7 @@ export default function ForgotPasswordPage() {
           <div className="text-center text-sm">
             <Link
               to="/login"
-              className="font-medium text-spruce underline decoration-spruce/30 underline-offset-4 hover:decoration-spruce"
+              className="rounded-sm font-semibold text-ember underline decoration-ember/30 underline-offset-4 transition-colors hover:text-rose hover:decoration-rose"
             >
               Back to sign in
             </Link>
@@ -146,8 +146,8 @@ export default function ForgotPasswordPage() {
         </form>
       ) : (
         <form onSubmit={handleReset} noValidate className="space-y-5">
-          <p className="rounded-field border border-line bg-surface px-3.5 py-3 text-sm text-muted">
-            Code sent to <span className="font-medium text-ink">{email}</span>. It expires in 10
+          <p className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3.5 text-sm text-muted">
+            Code sent to <span className="font-medium text-ink">{email}</span>. Expires in 10
             minutes.
           </p>
 
@@ -230,13 +230,13 @@ export default function ForgotPasswordPage() {
                 setStatus(null);
                 setStep('request');
               }}
-              className="rounded-sm font-medium text-spruce underline decoration-spruce/30 underline-offset-4 hover:decoration-spruce"
+              className="rounded-sm font-semibold text-ember underline decoration-ember/30 underline-offset-4 transition-colors hover:text-rose hover:decoration-rose"
             >
               Use a different email
             </button>
             <Link
               to="/login"
-              className="font-medium text-muted underline decoration-line underline-offset-4 hover:text-ink"
+              className="font-medium text-muted underline decoration-white/20 underline-offset-4 transition-colors hover:text-ink"
             >
               Back to sign in
             </Link>

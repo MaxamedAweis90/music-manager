@@ -13,15 +13,17 @@ export interface ButtonProps extends ComponentProps<'button'> {
 
 const buttonVariants: Record<ButtonVariant, string> = {
   primary:
-    'bg-spruce text-white shadow-[0_1px_0_rgba(10,56,52,0.25)] hover:bg-spruce-deep active:bg-spruce-deep',
-  secondary: 'border border-line bg-surface text-ink hover:border-spruce/40 hover:bg-spruce-soft/50',
-  ghost: 'text-spruce hover:bg-spruce-soft/70',
-  danger: 'border border-danger/25 bg-danger-soft/50 text-danger hover:bg-danger-soft',
+    'uw-cta border border-white/15 text-white transition-[filter,transform] duration-150 hover:-translate-y-0.5 active:translate-y-0',
+  secondary:
+    'border border-white/12 bg-white/[0.06] text-ink hover:border-ember/40 hover:bg-white/[0.1]',
+  ghost: 'text-rose-soft hover:bg-white/[0.07] hover:text-ink',
+  danger:
+    'border border-danger/35 bg-danger/10 text-[#ffbbb4] hover:border-danger/55 hover:bg-danger/20',
 };
 
 const buttonSizes: Record<ButtonSize, string> = {
-  sm: 'min-h-9 rounded-lg px-3 py-1.5 text-xs',
-  md: 'min-h-11 rounded-field px-4 py-2.5 text-sm',
+  sm: 'min-h-9 rounded-full px-4 py-1.5 text-xs',
+  md: 'min-h-11 rounded-full px-5 py-2.5 text-sm',
 };
 
 export function Button({
@@ -39,7 +41,7 @@ export function Button({
       {...rest}
       disabled={disabled || pending}
       className={cx(
-        'inline-flex items-center justify-center gap-2 font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-55',
+        'inline-flex items-center justify-center gap-2 font-semibold tracking-[-0.005em] transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:translate-y-0',
         buttonVariants[variant],
         buttonSizes[size],
         className,
@@ -52,13 +54,15 @@ export function Button({
 }
 
 export const inputClass =
-  'block w-full min-h-11 rounded-field border border-line bg-surface px-3.5 py-2.5 text-[0.95rem] text-ink placeholder:text-muted/65 transition-colors hover:border-spruce/35 focus:border-spruce focus:outline-none focus:ring-2 focus:ring-spruce/15 disabled:opacity-60';
+  'uw-input block min-h-12 w-full rounded-2xl px-4 py-3 text-[0.95rem] disabled:opacity-60';
+
+export const glassPanelClass = 'uw-glass rounded-panel';
 
 export const actionButtonClass =
-  'inline-flex min-h-9 items-center justify-center rounded-lg px-2.5 py-1.5 text-xs font-medium text-spruce transition-colors hover:bg-spruce-soft/60 disabled:cursor-not-allowed disabled:opacity-55';
+  'inline-flex min-h-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs font-semibold text-rose-soft transition-colors hover:border-ember/35 hover:bg-white/[0.08] hover:text-ink disabled:cursor-not-allowed disabled:opacity-55';
 
 export const dangerActionButtonClass =
-  'inline-flex min-h-9 items-center justify-center rounded-lg px-2.5 py-1.5 text-xs font-medium text-danger transition-colors hover:bg-danger-soft/60 disabled:cursor-not-allowed disabled:opacity-55';
+  'inline-flex min-h-9 items-center justify-center rounded-full border border-danger/25 bg-danger/5 px-3.5 py-1.5 text-xs font-semibold text-[#ffb4ad] transition-colors hover:border-danger/45 hover:bg-danger/15 disabled:cursor-not-allowed disabled:opacity-55';
 
 export interface FormFieldProps {
   id: string;
@@ -71,9 +75,9 @@ export interface FormFieldProps {
 
 export function FormField({ id, label, hint, error, className, children }: FormFieldProps) {
   return (
-    <div className={cx('space-y-1.5', className)}>
+    <div className={cx('space-y-2', className)}>
       <div className="flex items-baseline justify-between gap-3">
-        <label htmlFor={id} className="text-sm font-medium text-ink">
+        <label htmlFor={id} className="text-sm font-semibold text-rose-soft/95">
           {label}
         </label>
       </div>
@@ -95,9 +99,11 @@ export function FormField({ id, label, hint, error, className, children }: FormF
 type AlertTone = 'error' | 'success' | 'info';
 
 const alertTones: Record<AlertTone, string> = {
-  error: 'border-danger/30 bg-danger-soft/70 text-[#7c2a1f]',
-  success: 'border-spruce/25 bg-spruce-soft/70 text-spruce-deep',
-  info: 'border-line bg-surface text-muted',
+  error:
+    'border-danger/35 bg-danger/10 text-[#ffc6bf] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]',
+  success:
+    'border-success/30 bg-success/10 text-[#c2f8e4] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]',
+  info: 'border-white/12 bg-white/[0.05] text-rose-soft shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]',
 };
 
 export function Alert({
@@ -112,7 +118,11 @@ export function Alert({
   return (
     <div
       role={tone === 'error' ? 'alert' : 'status'}
-      className={cx('rounded-xl border px-3.5 py-2.5 text-sm leading-relaxed', alertTones[tone], className)}
+      className={cx(
+        'rounded-2xl border px-4 py-3 text-sm leading-relaxed backdrop-blur-md',
+        alertTones[tone],
+        className,
+      )}
     >
       {children}
     </div>
@@ -122,10 +132,10 @@ export function Alert({
 type BadgeTone = 'signal' | 'spruce' | 'neutral' | 'outline';
 
 const badgeTones: Record<BadgeTone, string> = {
-  signal: 'border-signal/30 bg-signal-soft text-[#7a4a12]',
-  spruce: 'border-spruce/20 bg-spruce-soft text-spruce-deep',
-  neutral: 'border-line bg-mist text-muted',
-  outline: 'border-line bg-transparent text-muted',
+  signal: 'border-ember/35 bg-ember/12 text-ember',
+  spruce: 'border-rose/35 bg-rose/12 text-rose-soft',
+  neutral: 'border-white/10 bg-white/[0.05] text-muted',
+  outline: 'border-white/14 bg-transparent text-rose-soft/80',
 };
 
 export function Badge({
@@ -140,7 +150,7 @@ export function Badge({
   return (
     <span
       className={cx(
-        'inline-flex items-center rounded-full border px-2 py-0.5 text-[0.7rem] font-medium leading-5',
+        'inline-flex items-center rounded-full border px-2.5 py-0.5 text-[0.68rem] font-semibold leading-5',
         badgeTones[tone],
         className,
       )}
@@ -158,11 +168,15 @@ export function PageHeader({
   description: string;
 }) {
   return (
-    <header className="mb-8">
-      <h1 className="font-display text-3xl font-semibold leading-tight tracking-[-0.01em] text-ink sm:text-4xl">
+    <header className="mb-8 sm:mb-10">
+      <h1 className="font-display text-[2.1rem] font-semibold leading-[1.05] tracking-[-0.03em] text-ink sm:text-[2.8rem]">
         {title}
       </h1>
-      <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">{description}</p>
+      <span
+        aria-hidden="true"
+        className="mt-4 block h-px w-20 bg-gradient-to-r from-rose via-crimson to-transparent"
+      />
+      <p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">{description}</p>
     </header>
   );
 }

@@ -1,4 +1,4 @@
-import type { SVGProps } from 'react';
+import { useId, type SVGProps } from 'react';
 
 type IconProps = SVGProps<SVGSVGElement>;
 
@@ -21,18 +21,36 @@ function IconBase({ children, ...props }: IconProps) {
 }
 
 export function WaveMark({ className }: { className?: string }) {
+  const gradientId = useId();
   return (
     <svg viewBox="0 0 40 40" className={className} aria-hidden="true" focusable="false">
-      <rect x="1" y="1" width="38" height="38" rx="12" fill="#d98a2b" />
+      <defs>
+        <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#ff6b8c" />
+          <stop offset="0.52" stopColor="#d91e45" />
+          <stop offset="1" stopColor="#7c0b24" />
+        </linearGradient>
+      </defs>
+      <rect x="1" y="1" width="38" height="38" rx="13" fill={`url(#${gradientId})`} />
+      <rect
+        x="1.5"
+        y="1.5"
+        width="37"
+        height="37"
+        rx="12.5"
+        fill="none"
+        stroke="#fff3f5"
+        strokeOpacity="0.24"
+      />
       <path
         d="M7.5 21.5h4.3c1.8-6.6 3.6-6.6 5.4 0s3.6 6.6 5.4 0 3.6-6.2 5.3-1.7"
         fill="none"
-        stroke="#0a3834"
+        stroke="#fff3f5"
         strokeWidth="2.4"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <circle cx="30.5" cy="12" r="2.2" fill="#0a3834" />
+      <circle cx="30.5" cy="12" r="2.2" fill="#ffb56e" />
     </svg>
   );
 }
@@ -92,6 +110,89 @@ export function PlayIcon(props: IconProps) {
   return (
     <IconBase {...props}>
       <path d="M8.5 5.8v12.4L19 12 8.5 5.8Z" fill="currentColor" stroke="none" />
+    </IconBase>
+  );
+}
+
+export function PauseIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <rect x="7" y="5.5" width="3.2" height="13" rx="1.1" fill="currentColor" stroke="none" />
+      <rect x="13.8" y="5.5" width="3.2" height="13" rx="1.1" fill="currentColor" stroke="none" />
+    </IconBase>
+  );
+}
+
+export function StopIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <rect x="6.8" y="6.8" width="10.4" height="10.4" rx="2.2" fill="currentColor" stroke="none" />
+    </IconBase>
+  );
+}
+
+export function ExpandIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="m6.5 14.5 5.5-5.5 5.5 5.5" />
+    </IconBase>
+  );
+}
+
+export function CloseIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="m6.5 6.5 11 11M17.5 6.5l-11 11" />
+    </IconBase>
+  );
+}
+
+export function LyricsIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M5 7h14M5 12h9M5 17h11" />
+    </IconBase>
+  );
+}
+
+export function QueueIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M4 7h9M4 12h7M4 17h5" />
+      <path d="M16.5 6.5v9.8" />
+      <path d="m16.5 6.5 3.5-.8v9.6" />
+      <circle cx="14.8" cy="16.6" r="1.7" />
+    </IconBase>
+  );
+}
+
+export function ListIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M8.5 7h11M8.5 12h11M8.5 17h11" />
+      <circle cx="4.5" cy="7" r="1" fill="currentColor" stroke="none" />
+      <circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none" />
+      <circle cx="4.5" cy="17" r="1" fill="currentColor" stroke="none" />
+    </IconBase>
+  );
+}
+
+export function GridIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <rect x="4.5" y="4.5" width="6" height="6" rx="1.4" />
+      <rect x="13.5" y="4.5" width="6" height="6" rx="1.4" />
+      <rect x="4.5" y="13.5" width="6" height="6" rx="1.4" />
+      <rect x="13.5" y="13.5" width="6" height="6" rx="1.4" />
+    </IconBase>
+  );
+}
+
+export function DiscIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="2.2" />
     </IconBase>
   );
 }
