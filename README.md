@@ -4,8 +4,8 @@ Self-hosted, single-user web music manager: ingest audio from YouTube with `yt-d
 `FFmpeg`, compress it, store it on local Linux disk and/or MongoDB GridFS, and stream it in
 a persistent web player.
 
-> Status: **Phase 2 complete** (server foundation + auth, devices & sessions). `client/` and
-> the media / storage features arrive in later phases — see the plan.
+> Status: **Phase 3 complete** (client foundation, auth UI, Settings devices/sessions).
+> Media import and storage features arrive in later phases — see the plan.
 
 ## Documentation
 
@@ -44,6 +44,20 @@ cp server/.env.example server/.env
 cp client/.env.example client/.env
 ```
 
+## Quick start (development)
+
+From the repository root, install once and start both servers together:
+
+```bash
+npm install                # root orchestrator (concurrently)
+npm --prefix server install
+npm --prefix client install
+npm run dev                # server on 127.0.0.1:4000 + client on http://localhost:5173
+```
+
+Open `http://localhost:5173` (the Vite dev server proxies `/api` to the server). Complete
+the one-time **MANUAL** server setup below first.
+
 ### Server (current)
 
 ```bash
@@ -56,6 +70,18 @@ npm test                  # Vitest + Supertest on an isolated temporary mongod
 npm run build && npm start
 npm run auth:init         # one-time starter account from STARTER_EMAIL + STARTER_PASSWORD
 npm run auth:reset-devices  # CLI recovery: revoke all devices/sessions & pending challenges
+```
+
+### Client (current)
+
+```bash
+cd client
+npm install
+npm run dev               # Vite dev server on http://localhost:5173 (proxies /api → :4000)
+npm run typecheck
+npm run lint
+npm test                  # Vitest + Testing Library component tests
+npm run build             # tsc --noEmit && vite build
 ```
 
 `GET http://127.0.0.1:4000/api/v1/health` → `{ "status": "ok", "db": "connected" }`.

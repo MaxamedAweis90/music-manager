@@ -1,0 +1,96 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Work Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif;
+
+  --color-mist: #edf1ea;
+  --color-surface: #f8faf5;
+  --color-ink: #142c2b;
+  --color-spruce: #0e4b46;
+  --color-spruce-deep: #0a3834;
+  --color-spruce-soft: #d7e4df;
+  --color-signal: #c97a1e;
+  --color-signal-soft: #f6e3c8;
+  --color-muted: #586b66;
+  --color-line: #cbd7d0;
+  --color-danger: #a63a2b;
+  --color-danger-soft: #f9e3dd;
+
+  --radius-field: 0.75rem;
+  --radius-panel: 1.25rem;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    background-color: var(--color-mist);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--color-mist);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  .font-display {
+    font-variation-settings: 'SOFT' 25, 'WONK' 1;
+  }
+
+  ::selection {
+    background-color: var(--color-signal-soft);
+    color: var(--color-spruce-deep);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-signal);
+    outline-offset: 2px;
+  }
+
+  button,
+  input {
+    font: inherit;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@keyframes uw-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.uw-rise {
+  animation: uw-rise 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.uw-spin {
+  animation: uw-spin 0.8s linear infinite;
+}
+
+@keyframes uw-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

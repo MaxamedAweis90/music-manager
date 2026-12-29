@@ -1,0 +1,51 @@
+const dateTimeFormatter = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
+
+const dateFormatter = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium',
+});
+
+function parseDate(iso: string): Date | null {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export function formatDateTime(iso: string): string {
+  const date = parseDate(iso);
+  return date ? dateTimeFormatter.format(date) : 'Unknown';
+}
+
+export function formatDate(iso: string): string {
+  const date = parseDate(iso);
+  return date ? dateFormatter.format(date) : 'Unknown';
+}
+
+export function formatRelativeTime(iso: string, now: number = Date.now()): string {
+  const date = parseDate(iso);
+  if (!date) return 'Unknown';
+
+  const diffMs = now - date.getTime();
+  if (diffMs < 0) return 'Just now';
+
+  const minutes = Math.floor(diffMs / 60_000);
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return `${minutes} min ago`;
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hr ago`;
+
+  const days = Math.floor(hours / 24);
+  if (days === 1) return 'Yesterday';
+  if (days < 7) return `${days} days ago`;
+
+  return dateFormatter.format(date);
+}
+
+export function formatIp(ip: string): string {
+  const trimmed = ip.trim();
+  if (!trimmed) return 'IP address unknown';
+  // Express may store IPv4-mapped IPv6 addresses.
+  return trimmed.startsWith('::ffff:') ? trimmed.slice(7) : trimmed;
+}
