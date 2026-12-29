@@ -4,8 +4,8 @@ Self-hosted, single-user web music manager: ingest audio from YouTube with `yt-d
 `FFmpeg`, compress it, store it on local Linux disk and/or MongoDB GridFS, and stream it in
 a persistent web player.
 
-> Status: **Phase 5 complete** (Job queue + single-URL import pipeline). Streaming and
-> storage sync arrive in later phases — see the plan.
+> Status: **Phase 6 complete** (HTTP Range streaming + cover endpoint). Storage sync
+> arrives in later phases — see the plan.
 
 ## Documentation
 
@@ -116,6 +116,14 @@ Tracks API (`/api/v1/tracks`, session required):
 - `PATCH /tracks/:id` `{ title?, artist?, album?, categoryIds? }` → `{ track }`
   (strict: metadata + categories only)
 - `DELETE /tracks/:id` → `{ success: true }` (metadata only for now; files handled in Phase 7)
+- `GET|HEAD /tracks/:id/stream` → local audio stream. Supports single byte ranges
+  (`Range: bytes=start-end`, `start-`, `-suffix`): `200` for full requests, `206` with
+  `Content-Range`/`Accept-Ranges: bytes`/`Content-Length` for ranges, `416` with
+  `Content-Range: bytes */<size>` for out-of-bounds/multi-range/invalid ranges. Missing
+  metadata → `404 TRACK_NOT_FOUND`; missing local file → `404 TRACK_AUDIO_NOT_FOUND`.
+- `GET|HEAD /tracks/:id/cover` → local WebP cover with `Cache-Control: private,
+  max-age=86400`, `ETag`, and `Last-Modified`; supports `If-None-Match` → `304`. Missing
+  metadata → `404 TRACK_NOT_FOUND`; missing cover → `404 TRACK_COVER_NOT_FOUND`.
 - `POST /tracks/import` `{ url, preset }` → `202 { jobId }` (rate-limited: 10 requests / 15
   min per IP). `url` must be an allowlisted YouTube host; `preset` is one of
   `mp3_192`, `mp3_128`, `opus_96`, `opus_64`, `copy`. Jobs run sequentially through the

@@ -94,7 +94,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
   );
   app.use(
     `${API_PREFIX}/tracks`,
-    createTracksRouter({ jobQueue, importRateLimiter }),
+    createTracksRouter({ jobQueue, importRateLimiter, storageDir: config.storageDir }),
   );
 
   app.use(notFoundHandler);
