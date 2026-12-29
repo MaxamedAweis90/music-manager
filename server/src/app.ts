@@ -10,6 +10,7 @@ import { createRequestLogger } from './middleware/requestLogger.js';
 import { createRequireAuth } from './middleware/requireAuth.js';
 import { createAuthProtectedRouter, createAuthPublicRouter } from './routes/auth.js';
 import { createHealthRouter } from './routes/health.js';
+import { createTracksRouter } from './routes/tracks.js';
 import { createAuthService } from './services/auth/authService.js';
 import { createDefaultMailer, type Mailer } from './services/auth/mailer.js';
 import {
@@ -60,6 +61,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
     `${API_PREFIX}/auth`,
     createAuthProtectedRouter({ authService, cookieSecure: config.cookieSecure }),
   );
+  app.use(`${API_PREFIX}/tracks`, createTracksRouter());
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

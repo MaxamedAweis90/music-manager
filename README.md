@@ -4,8 +4,8 @@ Self-hosted, single-user web music manager: ingest audio from YouTube with `yt-d
 `FFmpeg`, compress it, store it on local Linux disk and/or MongoDB GridFS, and stream it in
 a persistent web player.
 
-> Status: **Phase 3 complete** (client foundation, auth UI, Settings devices/sessions).
-> Media import and storage features arrive in later phases — see the plan.
+> Status: **Phase 4 complete** (Track model + library metadata API). Media import,
+> streaming, and storage sync arrive in later phases — see the plan.
 
 ## Documentation
 
@@ -99,6 +99,15 @@ Auth API (`/api/v1/auth`): public `POST /login`, `POST /verify`, `POST /resend`,
 `POST /forgot-password`, `POST /reset-password`; everything else requires a session cookie
 (`GET /me`, `POST /logout`, `POST /change-password`, `GET /sessions`, `DELETE /sessions`,
 `DELETE /sessions/:id`, `PATCH /devices/:id`, `DELETE /devices/:id`).
+
+Tracks API (`/api/v1/tracks`, session required):
+- `GET /tracks?cursor=&limit=&q=&storageState=&categoryId=&sort=` → `{ items, nextCursor }`
+  (limit default 24 / max 100; `sort` = `createdAt:desc` default or `createdAt:asc`;
+  cursor uses `(createdAt, _id)` keyset pagination)
+- `GET /tracks/:id` → `{ track }` (explicit DTO; internal storage paths/GridFS ids omitted)
+- `PATCH /tracks/:id` `{ title?, artist?, album?, categoryIds? }` → `{ track }`
+  (strict: metadata + categories only)
+- `DELETE /tracks/:id` → `{ success: true }` (metadata only for now; files handled in Phase 7)
 
 Requirements (installed on the Linux host): Node.js + npm, MongoDB, `ffmpeg`, `ffprobe`,
 `yt-dlp`, and a Gmail account with 2-Step Verification + App Password.
