@@ -4,12 +4,23 @@ import express, { type Express } from 'express';
 import helmet from 'helmet';
 import pino, { type Logger } from 'pino';
 import type { AppConfig } from './config/env.js';
+import { createCsrfGuard } from './middleware/csrfGuard.js';
 import { createErrorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { createRequestLogger } from './middleware/requestLogger.js';
+import { createRequireAuth } from './middleware/requireAuth.js';
+import { createAuthProtectedRouter, createAuthPublicRouter } from './routes/auth.js';
 import { createHealthRouter } from './routes/health.js';
+import { createAuthService } from './services/auth/authService.js';
+import { createDefaultMailer, type Mailer } from './services/auth/mailer.js';
+import {
+  createAuthRateLimiters,
+  type AuthRateLimits,
+} from './services/auth/rateLimit.js';
 
 export interface AppDependencies {
   logger?: Logger;
+  mailer?: Mailer;
+  authRateLimits?: Partial<AuthRateLimits>;
 }
 
 export const API_PREFIX = '/api/v1';
@@ -17,6 +28,10 @@ export const JSON_BODY_LIMIT = '100kb';
 
 export function createApp(config: AppConfig, deps: AppDependencies = {}): Express {
   const logger = deps.logger ?? pino({ level: config.logLevel });
+  const mailer = deps.mailer ?? createDefaultMailer(config, logger);
+  const authService = createAuthService({ config, logger, mailer });
+  const rateLimiters = createAuthRateLimiters(deps.authRateLimits);
+  const requireAuth = createRequireAuth(authService, config.cookieSecure);
 
   const app = express();
   app.disable('x-powered-by');
@@ -24,10 +39,27 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
   app.use(helmet());
   app.use(cors({ origin: config.clientOrigin, credentials: true }));
   app.use(createRequestLogger(logger));
+  app.use(createCsrfGuard(config.clientOrigin));
   app.use(express.json({ limit: JSON_BODY_LIMIT }));
   app.use(cookieParser());
 
+  // Public routes
   app.use(`${API_PREFIX}/health`, createHealthRouter());
+  app.use(
+    `${API_PREFIX}/auth`,
+    createAuthPublicRouter({
+      authService,
+      rateLimiters,
+      cookieSecure: config.cookieSecure,
+    }),
+  );
+
+  // Everything else under /api/v1 requires a valid session cookie
+  app.use(API_PREFIX, requireAuth);
+  app.use(
+    `${API_PREFIX}/auth`,
+    createAuthProtectedRouter({ authService, cookieSecure: config.cookieSecure }),
+  );
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

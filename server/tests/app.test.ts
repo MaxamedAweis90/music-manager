@@ -56,14 +56,23 @@ describe('GET /api/v1/health', () => {
 });
 
 describe('error envelopes', () => {
-  it('returns a 404 NOT_FOUND envelope for unknown routes', async () => {
+  it('returns 401 for unknown /api/v1 routes without a session', async () => {
     const res = await request(ctx.app).get('/api/v1/does-not-exist');
+
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({
+      error: { code: 'UNAUTHENTICATED', message: 'Authentication required' },
+    });
+  });
+
+  it('returns a 404 NOT_FOUND envelope for unknown non-API routes', async () => {
+    const res = await request(ctx.app).get('/does-not-exist');
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({
       error: {
         code: 'NOT_FOUND',
-        message: 'Route not found: GET /api/v1/does-not-exist',
+        message: 'Route not found: GET /does-not-exist',
       },
     });
     expect(Object.keys(res.body)).toEqual(['error']);

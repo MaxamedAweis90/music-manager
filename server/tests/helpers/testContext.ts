@@ -8,7 +8,9 @@ import mongoose from 'mongoose';
 import { createApp } from '../../src/app.js';
 import { loadConfig, type AppConfig } from '../../src/config/env.js';
 import { connectDb } from '../../src/db/mongo.js';
+import type { AuthRateLimits } from '../../src/services/auth/rateLimit.js';
 import { ensureStorageDirs } from '../../src/utils/filesystem.js';
+import { createCaptureMailer, type CaptureMailer } from './captureMailer.js';
 import { validEnv } from './env.js';
 
 interface MongodHandle {
@@ -20,8 +22,25 @@ interface MongodHandle {
 export interface TestContext {
   app: Express;
   config: AppConfig;
+  mailer: CaptureMailer;
   close: () => Promise<void>;
 }
+
+export interface TestContextOptions {
+  authRateLimits?: Partial<AuthRateLimits>;
+}
+
+const TEST_RATE_LIMIT_DEFAULTS: AuthRateLimits = {
+  windowMs: 15 * 60 * 1000,
+  loginPerIp: 10_000,
+  loginPerAccount: 10_000,
+  verify: 10_000,
+  resendWindowMs: 60 * 60 * 1000,
+  resend: 10_000,
+  forgotPasswordPerIp: 10_000,
+  forgotPasswordPerAccount: 10_000,
+  resetPassword: 10_000,
+};
 
 function getFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -138,6 +157,7 @@ async function stopMongod(handle: MongodHandle): Promise<void> {
  */
 export async function createTestContext(
   overrides: Record<string, string> = {},
+  options: TestContextOptions = {},
 ): Promise<TestContext> {
   const mongod = await startMongod();
   const storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ugaaswave-test-storage-'));
@@ -159,7 +179,11 @@ export async function createTestContext(
     throw err;
   }
 
-  const app = createApp(config);
+  const mailer = createCaptureMailer();
+  const app = createApp(config, {
+    mailer,
+    authRateLimits: { ...TEST_RATE_LIMIT_DEFAULTS, ...options.authRateLimits },
+  });
   let closed = false;
   const close = async (): Promise<void> => {
     if (closed) return;
@@ -173,5 +197,5 @@ export async function createTestContext(
     await fs.rm(storageDir, { recursive: true, force: true });
   };
 
-  return { app, config, close };
+  return { app, config, mailer, close };
 }

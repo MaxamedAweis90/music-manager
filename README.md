@@ -4,8 +4,8 @@ Self-hosted, single-user web music manager: ingest audio from YouTube with `yt-d
 `FFmpeg`, compress it, store it on local Linux disk and/or MongoDB GridFS, and stream it in
 a persistent web player.
 
-> Status: **Phase 1 complete** (server foundation in `server/`). `client/` and the media /
-> storage / auth features arrive in later phases — see the plan.
+> Status: **Phase 2 complete** (server foundation + auth, devices & sessions). `client/` and
+> the media / storage features arrive in later phases — see the plan.
 
 ## Documentation
 
@@ -49,11 +49,13 @@ cp client/.env.example client/.env
 ```bash
 cd server
 npm install
-npm run dev        # tsx watch src/index.ts (loads server/.env)
-npm run typecheck  # tsc --noEmit on src + tests
+npm run dev               # tsx watch src/index.ts (loads server/.env)
+npm run typecheck         # tsc --noEmit on src + tests
 npm run lint
-npm test           # Vitest + Supertest on an isolated temporary mongod
+npm test                  # Vitest + Supertest on an isolated temporary mongod
 npm run build && npm start
+npm run auth:init         # one-time starter account from STARTER_EMAIL + STARTER_PASSWORD
+npm run auth:reset-devices  # CLI recovery: revoke all devices/sessions & pending challenges
 ```
 
 `GET http://127.0.0.1:4000/api/v1/health` → `{ "status": "ok", "db": "connected" }`.
@@ -62,9 +64,15 @@ If your local MongoDB requires authentication, include credentials in `MONGODB_U
 
 **MANUAL:** In `server/.env`, set `SMTP_PASS` to the Gmail App Password for
 `maxamedaweys90@gmail.com` (Google Account → Security → 2-Step Verification → App
-passwords), then generate `AUTH_PEPPER` (e.g. `openssl rand -hex 32`), and set
-`STARTER_PASSWORD` for the one-time starter account provisioning (`npm run auth:init` in a
-later phase). Keep `MAIL_TRANSPORT=json` for local dev or `smtp` to send real OTP mail.
+passwords), generate `AUTH_PEPPER` (e.g. `openssl rand -hex 32`), set `STARTER_PASSWORD`
+(12–128 chars), then run `npm run auth:init` once from `server/` to provision the account
+and clear `STARTER_PASSWORD` afterwards. Keep `MAIL_TRANSPORT=json` for local dev or
+`smtp` to send real OTP mail.
+
+Auth API (`/api/v1/auth`): public `POST /login`, `POST /verify`, `POST /resend`,
+`POST /forgot-password`, `POST /reset-password`; everything else requires a session cookie
+(`GET /me`, `POST /logout`, `POST /change-password`, `GET /sessions`, `DELETE /sessions`,
+`DELETE /sessions/:id`, `PATCH /devices/:id`, `DELETE /devices/:id`).
 
 Requirements (installed on the Linux host): Node.js + npm, MongoDB, `ffmpeg`, `ffprobe`,
 `yt-dlp`, and a Gmail account with 2-Step Verification + App Password.
@@ -75,10 +83,15 @@ Requirements (installed on the Linux host): Node.js + npm, MongoDB, `ffmpeg`, `f
   login.**
 - Login: starter email + password; new/unrecognized devices require a 6-digit email OTP.
 - **Save this device** after OTP skips OTP on future logins from that browser until revoked.
+- Emails via Gmail SMTP: OTP codes, a one-time **Welcome to UgaasWave** message after the
+  first successful login, a **new-device sign-in alert** for later unrecognized devices
+  (skipped for the first device and for the device selected as **main**), and
+  **forgot-password** reset codes. Resetting a password revokes all sessions and devices.
 - Maximum **5 active devices/sessions**. At the cap, no new device can be added until one is
   revoked from Settings → Devices & sessions on an existing device.
-- Settings → Devices & sessions: list, rename, revoke one, revoke all others, forget a
-  saved device, change password. Recovery: `npm run auth:reset-devices`.
+- Settings → Devices & sessions: list, rename, choose **main device** (`PATCH /devices/:id`
+  with `{ "isMain": true }`), revoke one, revoke all others, forget a saved device, change
+  password. Recovery: `npm run auth:reset-devices`.
 
 ## Development Rules
 

@@ -1,17 +1,9 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import pino from 'pino';
 import { createApp } from './app.js';
 import { ConfigError, loadConfig, type AppConfig } from './config/env.js';
 import { connectDb, disconnectDb } from './db/mongo.js';
 import { ensureStorageDirs } from './utils/filesystem.js';
-
-function loadDotEnvIfPresent(): void {
-  const envPath = path.resolve(process.cwd(), '.env');
-  if (fs.existsSync(envPath)) {
-    process.loadEnvFile(envPath);
-  }
-}
+import { loadDotEnvIfPresent } from './utils/env.js';
 
 function loadConfigOrExit(): AppConfig {
   try {
