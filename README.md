@@ -4,8 +4,8 @@ Self-hosted, single-user web music manager: ingest audio from YouTube with `yt-d
 `FFmpeg`, compress it, store it on local Linux disk and/or MongoDB GridFS, and stream it in
 a persistent web player.
 
-> Status: **Phase 0 (repository bootstrap)**. `server/` and `client/` are scaffolded in
-> later phases — see the plan before expecting runnable scripts.
+> Status: **Phase 1 complete** (server foundation in `server/`). `client/` and the media /
+> storage / auth features arrive in later phases — see the plan.
 
 ## Documentation
 
@@ -43,6 +43,22 @@ Copy the examples and fill in secrets locally (never commit `.env` files):
 cp server/.env.example server/.env
 cp client/.env.example client/.env
 ```
+
+### Server (current)
+
+```bash
+cd server
+npm install
+npm run dev        # tsx watch src/index.ts (loads server/.env)
+npm run typecheck  # tsc --noEmit on src + tests
+npm run lint
+npm test           # Vitest + Supertest on an isolated temporary mongod
+npm run build && npm start
+```
+
+`GET http://127.0.0.1:4000/api/v1/health` → `{ "status": "ok", "db": "connected" }`.
+If your local MongoDB requires authentication, include credentials in `MONGODB_URI`
+(e.g. `mongodb://user:pass@127.0.0.1:27017/ugaaswave?authSource=admin`).
 
 **MANUAL:** In `server/.env`, set `SMTP_PASS` to the Gmail App Password for
 `maxamedaweys90@gmail.com` (Google Account → Security → 2-Step Verification → App
