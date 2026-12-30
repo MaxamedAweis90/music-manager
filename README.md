@@ -4,9 +4,8 @@ Self-hosted, single-user web music manager: ingest audio from YouTube with `yt-d
 `FFmpeg`, compress it, store it on local Linux disk and/or MongoDB GridFS, and stream it in
 a persistent web player.
 
-> Status: **Phase 9 complete** (Import & Library UI wired to the real backend; persistent
-> web player & queue). Playlists and remaining features arrive in later phases — see the
-> plan.
+> Status: **Phase 10 complete** (Categories, playlists & smart filters). Playlist import,
+> bulk sync, and settings arrive in later phases — see the plan.
 
 ## Documentation
 
@@ -115,6 +114,13 @@ reorder, remove, and clear. Keyboard shortcuts: Space (play/pause, ignored while
 arrows (seek ±5s), `M` (mute), and `N`/`P` (next/previous). Media Session metadata and
 action handlers are registered when available.
 
+**Categories, playlists & smart filters (Phase 10):** the Library page adds category
+filter chips and a category manager (create with color, rename, delete — deleting a
+category removes it from every track), a track-level category picker, and server-side
+sorting by newest/oldest, title, or artist. The Playlists page supports create/edit/delete,
+adding tracks from the library, removing tracks, and drag-and-drop ordering persisted
+through `PUT /playlists/:id/tracks`, plus keyboard-accessible move up/down controls.
+
 `GET http://127.0.0.1:4000/api/v1/health` → `{ "status": "ok", "db": "connected" }`.
 If your local MongoDB requires authentication, include credentials in `MONGODB_URI`
 (e.g. `mongodb://user:pass@127.0.0.1:27017/ugaaswave?authSource=admin`).
@@ -133,13 +139,14 @@ Auth API (`/api/v1/auth`): public `POST /login`, `POST /verify`, `POST /resend`,
 
 Tracks API (`/api/v1/tracks`, session required):
 - `GET /tracks?cursor=&limit=&q=&storageState=&categoryId=&sort=` → `{ items, nextCursor }`
-  (limit default 24 / max 100; `sort` = `createdAt:desc` default or `createdAt:asc`;
-  cursor uses `(createdAt, _id)` keyset pagination)
+  (limit default 24 / max 100; `sort` = `createdAt:desc` default, `createdAt:asc`,
+  `title:asc|desc`, or `artist:asc|desc`; cursors use keyset pagination on the sort field
+  with `_id` as tiebreaker and must match the requested sort)
 - `GET /tracks/:id` → `{ track }` (explicit DTO; internal storage paths/GridFS ids omitted)
 - `PATCH /tracks/:id` `{ title?, artist?, album?, categoryIds? }` → `{ track }`
   (strict: metadata + categories only)
 - `DELETE /tracks/:id` → `{ success: true }` (removes Mongo metadata, local audio/cover
-  files safely, and GridFS audio/cover files)
+  files safely, GridFS audio/cover files, and the track id from every playlist)
 - `GET|HEAD /tracks/:id/stream` → audio stream from local disk or MongoDB GridFS (`audio`
   bucket), preferring the local copy when both exist. Supports single byte ranges
   (`Range: bytes=start-end`, `start-`, `-suffix`): `200` for full requests, `206` with
@@ -163,6 +170,26 @@ Tracks API (`/api/v1/tracks`, session required):
   Mongo-backed in-memory queue, write to `storage/tmp/<jobId>/`, then atomically move
   verified audio + WebP cover into `storage/tracks/` and `storage/covers/`. Temp files are
   cleaned on success, failure, timeout, and cancellation.
+
+Categories API (`/api/v1/categories`, session required):
+- `GET /categories` → `{ items }` (sorted by name, case-insensitive)
+- `POST /categories` `{ name, color? }` → `201 { category }` (unique name; `color` is
+  `#rrggbb` or `null`)
+- `PATCH /categories/:id` `{ name?, color? }` → `{ category }` (rename/recolor)
+- `DELETE /categories/:id` → `{ success: true }` (also pulls the category id from every
+  track)
+
+Playlists API (`/api/v1/playlists`, session required):
+- `GET /playlists` → `{ items }` (newest-updated first, with `trackIds` and `trackCount`)
+- `POST /playlists` `{ name, description? }` → `201 { playlist }`
+- `GET /playlists/:id` → `{ playlist, tracks }` (`tracks` returned in saved playlist order)
+- `PATCH /playlists/:id` `{ name?, description? }` → `{ playlist }`
+- `DELETE /playlists/:id` → `{ success: true }` (tracks stay in the library)
+- `PUT /playlists/:id/tracks` `{ trackIds }` → `{ playlist }` (full ordered list; rejects
+  duplicate ids and unknown track ids with `400`)
+- `POST /playlists/:id/tracks/:trackId` → `{ playlist }` (idempotent add; unknown track
+  ids rejected with `400 UNKNOWN_TRACK_IDS`)
+- `DELETE /playlists/:id/tracks/:trackId` → `{ playlist }` (idempotent remove)
 
 Jobs API (`/api/v1/jobs`, session required):
 - `GET /jobs?status=&limit=` → `{ items }` (newest first, limit 1–100 default 20)

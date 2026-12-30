@@ -1,13 +1,18 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { categoriesApi, categoryKeys } from '../api/categories';
 import {
   tracksApi,
   trackKeys,
+  TRACK_SORTS,
+  TRACK_SORT_INFO,
   TRACK_STORAGE_STATES,
   type ListTracksParams,
+  type TrackSort,
   type TrackStorageState,
 } from '../api/tracks';
+import { CategoryManager } from '../components/categories/CategoryManager';
 import { TrackCard, type LibraryView } from '../components/library/TrackCard';
 import { StorageStateBadge } from '../components/library/StorageStateBadge';
 import { TrackCover } from '../components/library/TrackCover';
@@ -150,16 +155,35 @@ export default function LibraryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const [storageFilter, setStorageFilter] = useState<StorageFilter>('all');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [sort, setSort] = useState<TrackSort>('createdAt:desc');
+  const [categoryManagerOpen, setCategoryManagerOpen] = useState(false);
   const [view, setView] = useState<LibraryView>('list');
   const debouncedSearch = useDebouncedValue(search, SEARCH_DEBOUNCE_MS);
 
   const normalizedSearch = debouncedSearch.trim();
   const highlightedTrackId = searchParams.get('track');
 
+  const categoriesQuery = useQuery({
+    queryKey: categoryKeys.list(),
+    queryFn: ({ signal }) => categoriesApi.list(signal),
+    select: (response) => response.items,
+    retry: false,
+  });
+  const categories = categoriesQuery.data ?? [];
+
+  // A deleted category immediately falls back to the "All categories" lane.
+  const activeCategoryId =
+    categoryFilter !== 'all' && categories.some((category) => category.id === categoryFilter)
+      ? categoryFilter
+      : 'all';
+
   const listParams: ListTracksParams = {
     limit: PAGE_SIZE,
+    sort,
     ...(normalizedSearch ? { q: normalizedSearch } : {}),
     ...(storageFilter !== 'all' ? { storageState: storageFilter } : {}),
+    ...(activeCategoryId !== 'all' ? { categoryId: activeCategoryId } : {}),
   };
 
   const query = useInfiniteQuery({
@@ -190,13 +214,20 @@ export default function LibraryPage() {
     return items;
   }, [query.data]);
 
-  const hasActiveFilters = Boolean(normalizedSearch) || storageFilter !== 'all';
+  const hasActiveFilters =
+    Boolean(normalizedSearch) ||
+    storageFilter !== 'all' ||
+    activeCategoryId !== 'all' ||
+    sort !== 'createdAt:desc';
   const isInitialLoading = query.isPending;
   const showEmpty = !isInitialLoading && !query.isError && tracks.length === 0;
+  const activeCategory = categories.find((category) => category.id === activeCategoryId);
 
   function clearFilters(): void {
     setSearch('');
     setStorageFilter('all');
+    setCategoryFilter('all');
+    setSort('createdAt:desc');
   }
 
   function dismissSpotlight(): void {
@@ -277,45 +308,134 @@ export default function LibraryPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <span id="storage-filter-label" className="text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-muted/75">
-              Storage
+          <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span id="storage-filter-label" className="text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-muted/75">
+                Storage
+              </span>
+              <div
+                role="group"
+                aria-labelledby="storage-filter-label"
+                className="flex flex-wrap gap-1.5"
+              >
+                {FILTERS.map((filter) => {
+                  const selected = storageFilter === filter.value;
+                  return (
+                    <button
+                      key={filter.value}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setStorageFilter(filter.value)}
+                      className={cx(
+                        'inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors',
+                        selected
+                          ? 'border-ember/45 bg-ember/12 text-ember shadow-[0_0_20px_-10px_rgba(255,181,110,0.8)]'
+                          : 'border-white/10 bg-white/[0.035] text-muted hover:border-white/20 hover:text-rose-soft',
+                      )}
+                    >
+                      {filter.value !== 'all' ? (
+                        <span
+                          aria-hidden="true"
+                          className={cx(
+                            'h-1.5 w-1.5 rounded-full',
+                            STORAGE_STATE_INFO[filter.value].dotClass,
+                          )}
+                        />
+                      ) : null}
+                      {filter.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <label
+                htmlFor="library-sort"
+                className="text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-muted/75"
+              >
+                Sort
+              </label>
+              <select
+                id="library-sort"
+                value={sort}
+                onChange={(event) => setSort(event.target.value as TrackSort)}
+                className={cx(inputClass, 'min-h-9 w-auto rounded-full px-3.5 py-1.5 text-xs')}
+              >
+                {TRACK_SORTS.map((option) => (
+                  <option key={option} value={option}>
+                    {TRACK_SORT_INFO[option]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.07] pt-4">
+            <span
+              id="category-filter-label"
+              className="text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-muted/75"
+            >
+              Category
             </span>
             <div
               role="group"
-              aria-labelledby="storage-filter-label"
+              aria-labelledby="category-filter-label"
               className="flex flex-wrap gap-1.5"
             >
-              {FILTERS.map((filter) => {
-                const selected = storageFilter === filter.value;
+              <button
+                type="button"
+                aria-pressed={activeCategoryId === 'all'}
+                onClick={() => setCategoryFilter('all')}
+                className={cx(
+                  'inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors',
+                  activeCategoryId === 'all'
+                    ? 'border-rose/45 bg-rose/12 text-rose-soft shadow-[0_0_20px_-10px_rgba(255,92,130,0.8)]'
+                    : 'border-white/10 bg-white/[0.035] text-muted hover:border-white/20 hover:text-rose-soft',
+                )}
+              >
+                All categories
+              </button>
+              {categories.map((category) => {
+                const selected = activeCategoryId === category.id;
                 return (
                   <button
-                    key={filter.value}
+                    key={category.id}
                     type="button"
                     aria-pressed={selected}
-                    onClick={() => setStorageFilter(filter.value)}
+                    onClick={() => setCategoryFilter(category.id)}
                     className={cx(
                       'inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors',
                       selected
-                        ? 'border-ember/45 bg-ember/12 text-ember shadow-[0_0_20px_-10px_rgba(255,181,110,0.8)]'
+                        ? 'border-rose/45 bg-rose/12 text-rose-soft shadow-[0_0_20px_-10px_rgba(255,92,130,0.8)]'
                         : 'border-white/10 bg-white/[0.035] text-muted hover:border-white/20 hover:text-rose-soft',
                     )}
                   >
-                    {filter.value !== 'all' ? (
-                      <span
-                        aria-hidden="true"
-                        className={cx(
-                          'h-1.5 w-1.5 rounded-full',
-                          STORAGE_STATE_INFO[filter.value].dotClass,
-                        )}
-                      />
-                    ) : null}
-                    {filter.label}
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: category.color ?? '#ff5c82' }}
+                    />
+                    {category.name}
                   </button>
                 );
               })}
             </div>
+            <button
+              type="button"
+              onClick={() => setCategoryManagerOpen(true)}
+              aria-label="Manage categories"
+              className="ml-auto inline-flex min-h-9 items-center rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs font-semibold text-rose-soft transition-colors hover:border-ember/35 hover:bg-white/[0.08] hover:text-ink"
+            >
+              Manage categories
+            </button>
           </div>
+
+          {categoriesQuery.isError && !isUnauthenticatedError(categoriesQuery.error) ? (
+            <Alert tone="error" className="text-xs">
+              Couldn&apos;t load categories. {getErrorMessage(categoriesQuery.error)}
+            </Alert>
+          ) : null}
         </section>
 
         {isInitialLoading ? (
@@ -342,7 +462,7 @@ export default function LibraryPage() {
                 No tracks match
               </h2>
               <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-muted">
-                Try a different search or storage lane.
+                Try a different search, category, or storage lane.
               </p>
               <Button variant="secondary" className="mt-5" onClick={clearFilters}>
                 Clear search and filters
@@ -357,6 +477,7 @@ export default function LibraryPage() {
               <span>
                 {tracks.length} track{tracks.length === 1 ? '' : 's'}
                 {normalizedSearch ? ` matching “${normalizedSearch}”` : ''}
+                {activeCategory ? ` in ${activeCategory.name}` : ''}
               </span>
               {storageFilter !== 'all' ? (
                 <span>{STORAGE_STATE_INFO[storageFilter].description}</span>
@@ -376,6 +497,7 @@ export default function LibraryPage() {
                   key={track.id}
                   track={track}
                   allTracks={tracks}
+                  categories={categories}
                   view={view}
                   highlighted={highlightedTrackId === track.id}
                 />
@@ -407,6 +529,13 @@ export default function LibraryPage() {
           </>
         )}
       </div>
+
+      {categoryManagerOpen ? (
+        <CategoryManager
+          categories={categories}
+          onClose={() => setCategoryManagerOpen(false)}
+        />
+      ) : null}
     </>
   );
 }

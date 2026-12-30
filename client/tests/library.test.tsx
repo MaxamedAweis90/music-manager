@@ -58,6 +58,7 @@ describe('library page', () => {
     ];
     const fetchMock = vi.fn(async (input: string): Promise<Response> => {
       if (input === '/api/v1/auth/me') return authMe();
+      if (input === '/api/v1/categories') return jsonResponse({ items: [] });
       if (input.startsWith('/api/v1/tracks?')) {
         return jsonResponse({ items: tracks, nextCursor: null });
       }
@@ -104,6 +105,7 @@ describe('library page', () => {
     const requestedUrls: string[] = [];
     const fetchMock = vi.fn(async (input: string): Promise<Response> => {
       if (input === '/api/v1/auth/me') return authMe();
+      if (input === '/api/v1/categories') return jsonResponse({ items: [] });
       if (input.startsWith('/api/v1/tracks?')) {
         requestedUrls.push(input);
         const params = new URL(input, 'http://localhost').searchParams;
@@ -139,6 +141,7 @@ describe('library page', () => {
     const user = userEvent.setup();
     const fetchMock = vi.fn(async (input: string): Promise<Response> => {
       if (input === '/api/v1/auth/me') return authMe();
+      if (input === '/api/v1/categories') return jsonResponse({ items: [] });
       if (input.startsWith('/api/v1/tracks?')) {
         const params = new URL(input, 'http://localhost').searchParams;
         const q = params.get('q');
@@ -214,6 +217,7 @@ describe('library page', () => {
     const user = userEvent.setup();
     const fetchMock = vi.fn(async (input: string): Promise<Response> => {
       if (input === '/api/v1/auth/me') return authMe();
+      if (input === '/api/v1/categories') return jsonResponse({ items: [] });
       if (input.startsWith('/api/v1/tracks?')) {
         return jsonResponse({ items: [makeTrack('t1')], nextCursor: null });
       }
@@ -240,6 +244,7 @@ describe('library page', () => {
     const fetchMock = vi.fn(async (input: string, init?: RequestInit): Promise<Response> => {
       const method = init?.method ?? 'GET';
       if (input === '/api/v1/auth/me') return authMe();
+      if (input === '/api/v1/categories') return jsonResponse({ items: [] });
       if (input.startsWith('/api/v1/tracks?') && method === 'GET') {
         return jsonResponse({
           items: deleted ? [] : [makeTrack('t1')],
@@ -286,6 +291,7 @@ describe('library page', () => {
     const fetchMock = vi.fn(async (input: string, init?: RequestInit): Promise<Response> => {
       const method = init?.method ?? 'GET';
       if (input === '/api/v1/auth/me') return authMe();
+      if (input === '/api/v1/categories') return jsonResponse({ items: [] });
       if (input.startsWith('/api/v1/tracks?') && method === 'GET') {
         return jsonResponse({
           items: [makeTrack('t1', { storageState })],

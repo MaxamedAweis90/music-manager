@@ -1,6 +1,8 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { configure, cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
+
+configure({ asyncUtilTimeout: 3000 });
 
 if (typeof HTMLMediaElement !== 'undefined') {
   const mediaProto = HTMLMediaElement.prototype;

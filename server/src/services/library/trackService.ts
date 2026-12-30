@@ -11,6 +11,16 @@ import {
   type TrackCursor,
   type TrackSort,
 } from './cursor.js';
+
+type TrackSortField = 'createdAt' | 'title' | 'artist';
+
+function sortField(sort: TrackSort): TrackSortField {
+  return sort.split(':')[0] as TrackSortField;
+}
+
+function sortDirection(sort: TrackSort): 1 | -1 {
+  return sort.endsWith(':desc') ? -1 : 1;
+}
 import { toTrackDTO, type TrackDTO } from './trackDto.js';
 
 const TRACK_NOT_FOUND_MESSAGE = 'Track not found';
@@ -70,19 +80,29 @@ export async function listTracks(input: ListTracksInput): Promise<ListTracksResu
     ? { $and: [baseFilter, buildTrackCursorFilter(input.cursor, input.sort)] }
     : baseFilter;
 
-  const direction = input.sort === 'createdAt:desc' ? -1 : 1;
+  const field = sortField(input.sort);
+  const direction = sortDirection(input.sort);
   const docs = await TrackModel.find(filter)
-    .sort({ createdAt: direction, _id: direction })
+    .sort({ [field]: direction, _id: direction })
     .limit(limit + 1)
     .exec();
 
   const hasMore = docs.length > limit;
   const page = hasMore ? docs.slice(0, limit) : docs;
   const last = page.at(-1);
-  const nextCursor =
-    hasMore && last
-      ? encodeTrackCursor({ createdAt: last.createdAt, id: last._id })
-      : null;
+  let nextCursor: string | null = null;
+  if (hasMore && last) {
+    if (field === 'createdAt') {
+      nextCursor = encodeTrackCursor({ createdAt: last.createdAt, id: last._id });
+    } else {
+      nextCursor = encodeTrackCursor({
+        createdAt: last.createdAt,
+        id: last._id,
+        sort: input.sort,
+        key: last[field],
+      });
+    }
+  }
 
   return { items: page.map(toTrackDTO), nextCursor };
 }

@@ -5,8 +5,10 @@ import { validate } from '../middleware/validate.js';
 import { TRACK_STORAGE_STATES } from '../models/Track.js';
 import type { JobQueue } from '../services/jobs/jobQueue.js';
 import {
+  cursorMatchesSort,
   decodeTrackCursor,
   isValidTrackCursor,
+  TRACK_SORTS,
   type TrackSort,
 } from '../services/library/cursor.js';
 import {
@@ -46,7 +48,18 @@ const listQuerySchema = z.strictObject({
   q: z.string().trim().min(1).max(200).optional(),
   storageState: z.enum(TRACK_STORAGE_STATES).optional(),
   categoryId: objectIdSchema.optional(),
-  sort: z.enum(['createdAt:desc', 'createdAt:asc']).default('createdAt:desc'),
+  sort: z.enum(TRACK_SORTS).default('createdAt:desc'),
+}).superRefine((value, ctx) => {
+  if (!value.cursor) return;
+  const decoded = decodeTrackCursor(value.cursor);
+  if (!decoded) return;
+  if (!cursorMatchesSort(decoded, value.sort)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['cursor'],
+      message: 'Cursor does not match sort order',
+    });
+  }
 });
 
 const trackIdParamsSchema = z.object({ id: objectIdSchema });

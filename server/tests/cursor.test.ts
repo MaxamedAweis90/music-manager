@@ -64,6 +64,42 @@ describe('track cursor helpers', () => {
     expect(decoded?.id.toString()).toBe('64b7f0c2a1b2c3d4e5f60718');
   });
 
+  it('round-trips v2 string sort cursors and matches their sort', () => {
+    const encoded = encodeTrackCursor({
+      createdAt: new Date(0),
+      id: new Types.ObjectId('64b7f0c2a1b2c3d4e5f60718'),
+      sort: 'title:asc',
+      key: 'Midnight Signal',
+    });
+    const decoded = decodeTrackCursor(encoded);
+    expect(decoded).toMatchObject({
+      sort: 'title:asc',
+      key: 'Midnight Signal',
+    });
+    expect(decoded?.id.toString()).toBe('64b7f0c2a1b2c3d4e5f60718');
+  });
+
+  it('builds string sort keyset filters with an id tiebreak', () => {
+    const cursor = {
+      createdAt: new Date(0),
+      id: new Types.ObjectId('64b7f0c2a1b2c3d4e5f60718'),
+      sort: 'title:asc' as const,
+      key: 'Midnight Signal',
+    };
+    expect(buildTrackCursorFilter(cursor, 'title:asc')).toEqual({
+      $or: [
+        { title: { $gt: 'Midnight Signal' } },
+        { title: 'Midnight Signal', _id: { $gt: cursor.id } },
+      ],
+    });
+    expect(buildTrackCursorFilter(cursor, 'title:desc')).toEqual({
+      $or: [
+        { title: { $lt: 'Midnight Signal' } },
+        { title: 'Midnight Signal', _id: { $lt: cursor.id } },
+      ],
+    });
+  });
+
   it('builds descending and ascending keyset filters with an id tiebreak', () => {
     const cursor = {
       createdAt: new Date('2026-02-03T04:05:06.789Z'),

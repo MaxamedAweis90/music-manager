@@ -18,6 +18,7 @@ describe('app shell', () => {
 
     const fetchMock = vi.fn(async (input: string, init?: RequestInit): Promise<Response> => {
       const method = init?.method ?? 'GET';
+      if (input === '/api/v1/categories') return jsonResponse({ items: [] });
       if (input === '/api/v1/auth/me') {
         return signedOut
           ? errorResponse(401, 'UNAUTHENTICATED', 'Authentication required')
@@ -72,6 +73,7 @@ describe('app shell', () => {
     const user = userEvent.setup();
     playTrack({ id: 't1', title: 'Midnight Signal', artist: 'The Waves' });
     const fetchMock = vi.fn(async (input: string): Promise<Response> => {
+      if (input === '/api/v1/categories') return jsonResponse({ items: [] });
       if (input === '/api/v1/auth/me') {
         return jsonResponse({ email: EMAIL });
       }
@@ -112,6 +114,7 @@ describe('app shell', () => {
     };
     playTrack(current, { queue: [current, second, third] });
     const fetchMock = vi.fn(async (input: string): Promise<Response> => {
+      if (input === '/api/v1/categories') return jsonResponse({ items: [] });
       if (input === '/api/v1/auth/me') {
         return jsonResponse({ email: EMAIL });
       }
@@ -187,6 +190,7 @@ describe('app shell', () => {
 
   it('redirects to sign in when there is no session', async () => {
     const fetchMock = vi.fn(async (input: string): Promise<Response> => {
+      if (input === '/api/v1/categories') return jsonResponse({ items: [] });
       if (input === '/api/v1/auth/me') {
         return errorResponse(401, 'UNAUTHENTICATED', 'Authentication required');
       }

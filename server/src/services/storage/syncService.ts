@@ -3,6 +3,7 @@ import path from 'node:path';
 import { Types } from 'mongoose';
 import { z } from 'zod';
 import { AppError } from '../../errors/AppError.js';
+import { PlaylistModel } from '../../models/Playlist.js';
 import { TrackModel, type TrackDoc, type TrackStorageState } from '../../models/Track.js';
 import type { JobHandler, JobHandlerResult } from '../jobs/jobQueue.js';
 import { isAbortError, throwIfAborted } from '../media/process.js';
@@ -657,6 +658,10 @@ export async function deleteTrackWithFiles(
 
   const deleted = await TrackModel.findByIdAndDelete(track._id).exec();
   if (!deleted) throw trackNotFound();
+  await PlaylistModel.updateMany(
+    { trackIds: track._id },
+    { $pull: { trackIds: track._id } },
+  ).exec();
 }
 
 export const STORAGE_JOB_TYPES: Record<

@@ -93,6 +93,11 @@ async function mockApi(page: Page): Promise<{ getStorageState: () => StorageStat
       return;
     }
 
+    if (path === '/api/v1/categories' && method === 'GET') {
+      await json(route, { items: [] });
+      return;
+    }
+
     if (path === '/api/v1/tracks/import' && method === 'POST') {
       const body = request.postDataJSON() as { url?: string; preset?: string };
       expect(body).toEqual({ url: IMPORT_URL, preset: 'opus_96' });

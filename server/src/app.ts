@@ -9,8 +9,10 @@ import { createErrorHandler, notFoundHandler } from './middleware/errorHandler.j
 import { createRequestLogger } from './middleware/requestLogger.js';
 import { createRequireAuth } from './middleware/requireAuth.js';
 import { createAuthProtectedRouter, createAuthPublicRouter } from './routes/auth.js';
+import { createCategoriesRouter } from './routes/categories.js';
 import { createHealthRouter } from './routes/health.js';
 import { createJobsRouter } from './routes/jobs.js';
+import { createPlaylistsRouter } from './routes/playlists.js';
 import { createTracksRouter } from './routes/tracks.js';
 import { createAuthService } from './services/auth/authService.js';
 import { createDefaultMailer, type Mailer } from './services/auth/mailer.js';
@@ -100,6 +102,8 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
     `${API_PREFIX}/tracks`,
     createTracksRouter({ jobQueue, importRateLimiter, storageDir: config.storageDir }),
   );
+  app.use(`${API_PREFIX}/categories`, createCategoriesRouter());
+  app.use(`${API_PREFIX}/playlists`, createPlaylistsRouter());
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

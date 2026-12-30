@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import type { CategoryDTO } from '../../api/categories';
 import {
   tracksApi,
   trackKeys,
@@ -12,10 +13,11 @@ import { getErrorMessage, isUnauthenticatedError } from '../../lib/errors';
 import { formatDuration, formatFileSize } from '../../lib/format';
 import { enqueue, playTrack, type PlayerTrack } from '../../lib/player';
 import { availableStorageActions, STORAGE_ACTION_INFO, STORAGE_STATE_INFO } from '../../lib/storage';
+import { CategoryPicker } from '../categories/CategoryPicker';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { PlayIcon, QueueIcon, Spinner, TrashIcon } from '../icons';
 import { useToasts } from '../ToastProvider';
-import { Button } from '../ui';
+import { actionButtonClass, Button } from '../ui';
 import { StorageStateBadge } from './StorageStateBadge';
 import { TrackCover } from './TrackCover';
 
@@ -43,11 +45,13 @@ function trackMeta(track: TrackDTO): string {
 export function TrackCard({
   track,
   allTracks,
+  categories = [],
   view,
   highlighted = false,
 }: {
   track: TrackDTO;
   allTracks: TrackDTO[];
+  categories?: CategoryDTO[];
   view: LibraryView;
   highlighted?: boolean;
 }) {
@@ -60,6 +64,7 @@ export function TrackCard({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [categoryPickerOpen, setCategoryPickerOpen] = useState(false);
 
   const job = useJobStream(activeJobId, {
     onCompleted() {
@@ -156,8 +161,51 @@ export function TrackCard({
     }
   }
 
+  const selectedCategories = categories.filter((category) =>
+    track.categoryIds.includes(category.id),
+  );
+
+  const categoryChips =
+    selectedCategories.length > 0 ? (
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {selectedCategories.map((category) => (
+          <span
+            key={category.id}
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[0.68rem] font-semibold text-rose-soft/85"
+          >
+            <span
+              aria-hidden="true"
+              className="h-1.5 w-1.5 rounded-full"
+              style={{ backgroundColor: category.color ?? '#ff5c82' }}
+            />
+            {category.name}
+          </span>
+        ))}
+      </div>
+    ) : null;
+
+  const categoryPicker = categoryPickerOpen ? (
+    <CategoryPicker
+      trackId={track.id}
+      trackTitle={track.title}
+      categories={categories}
+      initialCategoryIds={track.categoryIds}
+      onClose={() => setCategoryPickerOpen(false)}
+    />
+  ) : null;
+
   const actionButtons = (
     <>
+      <button
+        type="button"
+        onClick={() => setCategoryPickerOpen(true)}
+        disabled={busy}
+        aria-label={`Edit categories for ${track.title}`}
+        title="Edit categories"
+        className={actionButtonClass}
+      >
+        Categories
+      </button>
       {actions.map((action) => {
         const info = STORAGE_ACTION_INFO[action];
         return (
@@ -259,6 +307,7 @@ export function TrackCard({
             {track.album ? ` · ${track.album}` : ''}
           </p>
           <p className="mt-1.5 text-[0.68rem] text-muted/70">{trackMeta(track)}</p>
+          {categoryChips}
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/[0.07] px-1 pt-3">
@@ -271,6 +320,7 @@ export function TrackCard({
           ) : null}
         </div>
         {deleteDialog}
+        {categoryPicker}
       </li>
     );
   }
@@ -301,6 +351,7 @@ export function TrackCard({
           <p className="mt-1 text-[0.68rem] text-muted/55">
             {STORAGE_STATE_INFO[track.storageState].description}
           </p>
+          {categoryChips}
         </div>
 
         <button
@@ -333,6 +384,7 @@ export function TrackCard({
         ) : null}
       </div>
       {deleteDialog}
+      {categoryPicker}
     </li>
   );
 }

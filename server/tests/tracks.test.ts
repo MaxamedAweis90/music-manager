@@ -385,6 +385,42 @@ describe('GET /api/v1/tracks', () => {
     ]);
   });
 
+  it('sorts by title and artist with cursor pagination and rejects mismatched cursors', async () => {
+    await Promise.all([
+      createTrackFixture({ title: 'Beta', artist: 'Zed', createdAt: iso('2026-01-01T00:00:01.000Z') }),
+      createTrackFixture({ title: 'Alpha', artist: 'Yara', createdAt: iso('2026-01-01T00:00:02.000Z') }),
+      createTrackFixture({ title: 'Gamma', artist: 'Xavi', createdAt: iso('2026-01-01T00:00:03.000Z') }),
+    ]);
+
+    const titleFirst = await agent.get('/api/v1/tracks?sort=title:asc&limit=2');
+    expect(titleFirst.status).toBe(200);
+    expect(titleFirst.body.items.map((item: { title: string }) => item.title)).toEqual([
+      'Alpha',
+      'Beta',
+    ]);
+    const titleSecond = await agent.get(
+      `/api/v1/tracks?sort=title:asc&limit=2&cursor=${encodeURIComponent(titleFirst.body.nextCursor as string)}`,
+    );
+    expect(titleSecond.status).toBe(200);
+    expect(titleSecond.body.items.map((item: { title: string }) => item.title)).toEqual([
+      'Gamma',
+    ]);
+    expect(titleSecond.body.nextCursor).toBeNull();
+
+    const artistDesc = await agent.get('/api/v1/tracks?sort=artist:desc&limit=2');
+    expect(artistDesc.status).toBe(200);
+    expect(artistDesc.body.items.map((item: { artist: string }) => item.artist)).toEqual([
+      'Zed',
+      'Yara',
+    ]);
+
+    const mismatched = await agent.get(
+      `/api/v1/tracks?sort=title:desc&cursor=${encodeURIComponent(titleFirst.body.nextCursor as string)}`,
+    );
+    expect(mismatched.status).toBe(400);
+    expect(mismatched.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
   it('combines filters with cursor pagination', async () => {
     for (const index of [1, 2, 3]) {
       await createTrackFixture({
@@ -417,7 +453,7 @@ describe('GET /api/v1/tracks', () => {
       '/api/v1/tracks?limit=1.5',
       '/api/v1/tracks?storageState=cloud_only',
       '/api/v1/tracks?categoryId=nope',
-      '/api/v1/tracks?sort=title:asc',
+      '/api/v1/tracks?sort=updatedAt:desc',
       '/api/v1/tracks?q=',
       `/api/v1/tracks?q=${'a'.repeat(201)}`,
       '/api/v1/tracks?unknown=1',

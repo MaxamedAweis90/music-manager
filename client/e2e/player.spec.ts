@@ -68,6 +68,11 @@ async function mockApi(page: import('@playwright/test').Page): Promise<void> {
       return;
     }
 
+    if (path === '/api/v1/categories') {
+      await json(route, { items: [] });
+      return;
+    }
+
     if (path === '/api/v1/tracks') {
       await json(route, { items: [TRACK_A, TRACK_B], nextCursor: null });
       return;

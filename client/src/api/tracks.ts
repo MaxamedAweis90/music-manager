@@ -9,6 +9,25 @@ export type ImportPreset = (typeof IMPORT_PRESETS)[number];
 export const STORAGE_ACTIONS = ['push', 'pull', 'offload'] as const;
 export type StorageAction = (typeof STORAGE_ACTIONS)[number];
 
+export const TRACK_SORTS = [
+  'createdAt:desc',
+  'createdAt:asc',
+  'title:asc',
+  'title:desc',
+  'artist:asc',
+  'artist:desc',
+] as const;
+export type TrackSort = (typeof TRACK_SORTS)[number];
+
+export const TRACK_SORT_INFO: Record<TrackSort, string> = {
+  'createdAt:desc': 'Newest first',
+  'createdAt:asc': 'Oldest first',
+  'title:asc': 'Title A–Z',
+  'title:desc': 'Title Z–A',
+  'artist:asc': 'Artist A–Z',
+  'artist:desc': 'Artist Z–A',
+};
+
 export interface TrackDTO {
   id: string;
   title: string;
@@ -44,12 +63,19 @@ export interface ListTracksParams {
   q?: string;
   storageState?: TrackStorageState;
   categoryId?: string;
-  sort?: 'createdAt:desc' | 'createdAt:asc';
+  sort?: TrackSort;
 }
 
 export interface ImportTrackInput {
   url: string;
   preset: ImportPreset;
+}
+
+export interface UpdateTrackInput {
+  title?: string;
+  artist?: string;
+  album?: string;
+  categoryIds?: string[];
 }
 
 export interface JobAcceptedResponse {
@@ -114,6 +140,13 @@ export const tracksApi = {
   importUrl(input: ImportTrackInput): Promise<JobAcceptedResponse> {
     return apiRequest<JobAcceptedResponse>('/tracks/import', {
       method: 'POST',
+      body: input,
+    });
+  },
+
+  update(id: string, input: UpdateTrackInput): Promise<TrackDetailResponse> {
+    return apiRequest<TrackDetailResponse>(`/tracks/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
       body: input,
     });
   },
