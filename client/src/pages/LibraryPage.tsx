@@ -1,14 +1,18 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { categoriesApi, categoryKeys } from '../api/categories';
+import { jobsApi } from '../api/jobs';
+import { storageApi, type BulkSyncResult } from '../api/storage';
 import {
   tracksApi,
   trackKeys,
+  STORAGE_ACTIONS,
   TRACK_SORTS,
   TRACK_SORT_INFO,
   TRACK_STORAGE_STATES,
   type ListTracksParams,
+  type StorageAction,
   type TrackSort,
   type TrackStorageState,
 } from '../api/tracks';
@@ -17,11 +21,13 @@ import { TrackCard, type LibraryView } from '../components/library/TrackCard';
 import { StorageStateBadge } from '../components/library/StorageStateBadge';
 import { TrackCover } from '../components/library/TrackCover';
 import { GridIcon, ListIcon, SearchIcon, Spinner } from '../components/icons';
+import { useToasts } from '../components/ToastProvider';
 import { Alert, Button, inputClass, PageHeader } from '../components/ui';
+import { useJobStream } from '../hooks/useJobStream';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { cx } from '../lib/cx';
 import { getErrorMessage, isUnauthenticatedError } from '../lib/errors';
-import { STORAGE_STATE_INFO } from '../lib/storage';
+import { STORAGE_ACTION_INFO, STORAGE_STATE_INFO } from '../lib/storage';
 
 const PAGE_SIZE = 24;
 const SEARCH_DEBOUNCE_MS = 250;
@@ -152,6 +158,8 @@ function TrackSpotlight({
 }
 
 export default function LibraryPage() {
+  const queryClient = useQueryClient();
+  const { pushToast } = useToasts();
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const [storageFilter, setStorageFilter] = useState<StorageFilter>('all');
@@ -159,6 +167,14 @@ export default function LibraryPage() {
   const [sort, setSort] = useState<TrackSort>('createdAt:desc');
   const [categoryManagerOpen, setCategoryManagerOpen] = useState(false);
   const [view, setView] = useState<LibraryView>('list');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [bulkRequestPending, setBulkRequestPending] = useState<StorageAction | null>(null);
+  const [bulkJobId, setBulkJobId] = useState<string | null>(null);
+  const [bulkJobAction, setBulkJobAction] = useState<StorageAction | null>(null);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+  const [bulkResult, setBulkResult] = useState<BulkSyncResult | null>(null);
+  const [bulkResultLoading, setBulkResultLoading] = useState(false);
+  const [bulkResultError, setBulkResultError] = useState<string | null>(null);
   const debouncedSearch = useDebouncedValue(search, SEARCH_DEBOUNCE_MS);
 
   const normalizedSearch = debouncedSearch.trim();
@@ -213,6 +229,104 @@ export default function LibraryPage() {
     }
     return items;
   }, [query.data]);
+
+  const bulkJob = useJobStream(bulkJobId, {
+    onCompleted(event) {
+      void queryClient.invalidateQueries({ queryKey: trackKeys.all });
+      setSelectedIds(new Set());
+      setBulkResultLoading(true);
+      setBulkResultError(null);
+      void jobsApi
+        .get(event.jobId)
+        .then(({ job: finished }) => {
+          const parsed = (finished.result ?? null) as BulkSyncResult | null;
+          if (!parsed) {
+            setBulkResultError('The bulk job finished without a result report.');
+            return;
+          }
+          setBulkResult(parsed);
+          pushToast({
+            tone: parsed.failed > 0 ? 'info' : 'success',
+            title: parsed.failed > 0 ? 'Bulk storage finished with failures' : 'Bulk storage complete',
+            message: `${parsed.succeeded} of ${parsed.total} track${parsed.total === 1 ? '' : 's'} processed${parsed.failed > 0 ? `, ${parsed.failed} failed` : ''}${parsed.skipped > 0 ? `, ${parsed.skipped} skipped` : ''}.`,
+          });
+        })
+        .catch((error: unknown) => {
+          if (isUnauthenticatedError(error)) return;
+          setBulkResultError(getErrorMessage(error));
+        })
+        .finally(() => setBulkResultLoading(false));
+    },
+    onFailed(event) {
+      void queryClient.invalidateQueries({ queryKey: trackKeys.all });
+      const message = event.error?.message ?? 'The bulk storage job failed.';
+      setBulkError(message);
+      pushToast({ tone: 'error', title: 'Bulk storage failed', message });
+    },
+    onError(error) {
+      if (isUnauthenticatedError(error)) return;
+      const message = getErrorMessage(error);
+      setBulkError(message);
+      pushToast({ tone: 'error', title: 'Bulk storage progress lost', message });
+    },
+  });
+
+  const selectedTrackIds = useMemo(
+    () => tracks.filter((track) => selectedIds.has(track.id)).map((track) => track.id),
+    [tracks, selectedIds],
+  );
+  const allLoadedSelected =
+    tracks.length > 0 && tracks.every((track) => selectedIds.has(track.id));
+  const bulkBusy = bulkJob.isActive || bulkRequestPending !== null;
+
+  function toggleTrackSelection(trackId: string, selected: boolean): void {
+    setSelectedIds((previous) => {
+      const next = new Set(previous);
+      if (selected) next.add(trackId);
+      else next.delete(trackId);
+      return next;
+    });
+  }
+
+  function toggleAllLoaded(selected: boolean): void {
+    setSelectedIds((previous) => {
+      const next = new Set(previous);
+      for (const track of tracks) {
+        if (selected) next.add(track.id);
+        else next.delete(track.id);
+      }
+      return next;
+    });
+  }
+
+  async function handleBulkAction(action: StorageAction): Promise<void> {
+    if (selectedTrackIds.length === 0) return;
+    setBulkError(null);
+    setBulkResult(null);
+    setBulkResultError(null);
+    setBulkRequestPending(action);
+    try {
+      const { jobId } = await storageApi.bulk({
+        action,
+        trackIds: selectedTrackIds,
+      });
+      setBulkJobId(null);
+      setBulkJobAction(action);
+      setBulkJobId(jobId);
+    } catch (error) {
+      const message = getErrorMessage(error);
+      setBulkError(message);
+      if (!isUnauthenticatedError(error)) {
+        pushToast({
+          tone: 'error',
+          title: `${STORAGE_ACTION_INFO[action].label} selected failed`,
+          message,
+        });
+      }
+    } finally {
+      setBulkRequestPending(null);
+    }
+  }
 
   const hasActiveFilters =
     Boolean(normalizedSearch) ||
@@ -438,6 +552,160 @@ export default function LibraryPage() {
           ) : null}
         </section>
 
+        {tracks.length > 0 || bulkJobId ? (
+          <section
+            aria-label="Bulk storage"
+            className="uw-glass rounded-[1.75rem] p-4 sm:p-5"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display text-lg font-semibold tracking-[-0.025em] text-ink">
+                  Bulk storage
+                </h2>
+                <p className="mt-1 max-w-xl text-xs leading-relaxed text-muted">
+                  Select tracks below to push, pull, or offload them together as a
+                  background job.
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-muted">
+                <input
+                  type="checkbox"
+                  checked={allLoadedSelected}
+                  onChange={(event) => toggleAllLoaded(event.target.checked)}
+                  disabled={bulkBusy || tracks.length === 0}
+                  aria-label="Select all loaded tracks"
+                  className="h-4 w-4 cursor-pointer accent-ember disabled:cursor-not-allowed disabled:opacity-50"
+                />
+                Select all loaded
+              </label>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="mr-1 text-xs font-semibold text-rose-soft/90">
+                {selectedTrackIds.length} selected
+              </span>
+              {STORAGE_ACTIONS.map((action) => (
+                <Button
+                  key={action}
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  pending={bulkRequestPending === action}
+                  disabled={selectedTrackIds.length === 0 || bulkBusy}
+                  title={STORAGE_ACTION_INFO[action].title}
+                  onClick={() => void handleBulkAction(action)}
+                >
+                  {STORAGE_ACTION_INFO[action].label} selected
+                </Button>
+              ))}
+              {selectedTrackIds.length > 0 ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={bulkBusy}
+                  onClick={() => setSelectedIds(new Set())}
+                >
+                  Clear selection
+                </Button>
+              ) : null}
+            </div>
+
+            {bulkError ? (
+              <Alert tone="error" className="mt-3">
+                {bulkError}
+              </Alert>
+            ) : null}
+
+            {bulkJobId ? (
+              <div className="mt-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="flex items-center gap-1.5 font-semibold text-ink">
+                    {bulkJob.isActive ? <Spinner className="h-3.5 w-3.5 text-ember" /> : null}
+                    {bulkJobAction
+                      ? `${STORAGE_ACTION_INFO[bulkJobAction].busyLabel} bulk job`
+                      : 'Bulk storage job'}
+                    {bulkJob.message ? (
+                      <span className="font-normal text-muted">· {bulkJob.message}</span>
+                    ) : null}
+                  </span>
+                  <span className="font-semibold tabular-nums text-ember">
+                    {bulkJob.progress}%
+                  </span>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-label="Bulk storage progress"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={bulkJob.progress}
+                  className="h-2.5 overflow-hidden rounded-full border border-white/10 bg-white/[0.06]"
+                >
+                  <div
+                    className={cx(
+                      'h-full rounded-full transition-[width] duration-300',
+                      bulkJob.status === 'failed'
+                        ? 'bg-danger'
+                        : 'bg-gradient-to-r from-ember via-rose to-crimson',
+                    )}
+                    style={{ width: `${Math.max(0, Math.min(100, bulkJob.progress))}%` }}
+                  />
+                </div>
+
+                {bulkResultLoading ? (
+                  <p role="status" className="text-xs text-muted">
+                    Loading bulk storage report…
+                  </p>
+                ) : null}
+                {bulkResultError ? <Alert tone="error">{bulkResultError}</Alert> : null}
+                {bulkJob.status === 'failed' ? (
+                  <Alert tone="error">
+                    Bulk storage failed:{' '}
+                    {bulkJob.error?.message ?? bulkJob.streamError ?? 'The job failed.'}
+                  </Alert>
+                ) : null}
+
+                {bulkResult ? (
+                  <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-3 text-xs">
+                    <p className="font-semibold text-ink">
+                      {STORAGE_ACTION_INFO[bulkResult.action].successTitle}
+                    </p>
+                    <p className="mt-1 text-muted">
+                      {bulkResult.succeeded} of {bulkResult.total} track
+                      {bulkResult.total === 1 ? '' : 's'} processed
+                      {bulkResult.failed > 0 ? ` · ${bulkResult.failed} failed` : ''}
+                      {bulkResult.skipped > 0 ? ` · ${bulkResult.skipped} skipped` : ''}
+                    </p>
+                    {bulkResult.failed > 0 ? (
+                      <ul
+                        aria-label="Bulk storage failures"
+                        className="mt-2 space-y-1.5"
+                      >
+                        {bulkResult.entries
+                          .filter((entry) => entry.status === 'failed')
+                          .map((entry) => {
+                            const track = tracks.find((item) => item.id === entry.trackId);
+                            return (
+                              <li
+                                key={entry.trackId}
+                                className="rounded-lg border border-danger/25 bg-danger/5 px-2.5 py-2 text-[0.7rem] text-[#ffc6bf]"
+                              >
+                                <span className="font-semibold">
+                                  {track?.title ?? entry.trackId}
+                                </span>
+                                {' — '}
+                                {entry.error?.message ?? 'Storage operation failed'}
+                              </li>
+                            );
+                          })}
+                      </ul>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+
         {isInitialLoading ? (
           <LibrarySkeleton />
         ) : query.isError && tracks.length === 0 ? (
@@ -500,6 +768,9 @@ export default function LibraryPage() {
                   categories={categories}
                   view={view}
                   highlighted={highlightedTrackId === track.id}
+                  selected={selectedIds.has(track.id)}
+                  selectionDisabled={bulkBusy}
+                  onSelectChange={(checked) => toggleTrackSelection(track.id, checked)}
                 />
               ))}
             </ul>

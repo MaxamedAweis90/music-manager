@@ -11,7 +11,22 @@ import {
 } from '../media/process.js';
 import type { JobEventHub, JobEventType } from './sseHub.js';
 
-export type ReportableJobStage = 'downloading' | 'transcoding';
+export type ReportableJobStage =
+  | 'downloading'
+  | 'transcoding'
+  | 'listing'
+  | 'importing'
+  | 'processing'
+  | 'scanning'
+  | 'applying';
+
+export interface InlineJobResult {
+  jobId: string;
+  status: JobStatus;
+  trackId: string | null;
+  result: Record<string, unknown> | null;
+  error: JobError | null;
+}
 
 export interface JobHandlerContext {
   jobId: string;
@@ -22,6 +37,14 @@ export interface JobHandlerContext {
     progress: number,
     message?: string | null,
   ) => Promise<void>;
+  /**
+   * Runs a child job immediately on the current queue slot (sequentially,
+   * without waiting behind the parent) and resolves with its terminal state.
+   */
+  runChild: (
+    type: JobType,
+    payload: Record<string, unknown>,
+  ) => Promise<InlineJobResult>;
 }
 
 export interface JobHandlerResult {
@@ -238,8 +261,9 @@ export class JobQueue {
         { _id: jobId, status: 'running' },
         { $set: { stage, progress: rounded, message: normalizedMessage } },
       ).exec();
+      const eventType: JobEventType = stage === 'transcoding' ? 'transcoding' : 'downloading';
       this.hub.publish({
-        type: stage as JobEventType,
+        type: eventType,
         jobId,
         stage,
         progress: rounded,
@@ -252,12 +276,70 @@ export class JobQueue {
       entry.controller.abort();
     }, this.timeoutMs);
 
+    const runChild: JobHandlerContext['runChild'] = async (childType, childPayload) => {
+      if (this.stopped) {
+        throw new AppError(503, 'QUEUE_STOPPED', 'Job queue is not available');
+      }
+      if (entry.controller.signal.aborted) throw createAbortError();
+
+      const child = await JobModel.create({
+        type: childType,
+        status: 'queued',
+        stage: 'queued',
+        progress: 0,
+        payload: childPayload,
+      });
+      const childId = child._id.toString();
+      this.hub.publish({ type: 'queued', jobId: childId, stage: 'queued', progress: 0 });
+
+      const childController = new AbortController();
+      const onParentAbort = (): void => childController.abort();
+      entry.controller.signal.addEventListener('abort', onParentAbort, { once: true });
+      const childEntry: ActiveJob = {
+        controller: childController,
+        timeout: null,
+        timedOut: false,
+        cancelled: false,
+        promise: Promise.resolve(),
+      };
+      // Register the inline child so shutdown/abort reaches it and no extra
+      // slot is used beyond the parent's slot.
+      const childPromise = this.runJob(childId, childEntry).catch(
+        (error: unknown) => {
+          this.logger.error({ err: error, jobId: childId }, 'Child job runner failed unexpectedly');
+        },
+      );
+      childEntry.promise = childPromise;
+      this.active.set(childId, childEntry);
+      try {
+        await childPromise;
+      } finally {
+        entry.controller.signal.removeEventListener('abort', onParentAbort);
+        this.active.delete(childId);
+      }
+
+      const finished = await JobModel.findById(childId).exec();
+      if (!finished) {
+        throw new AppError(500, 'JOB_NOT_FOUND', 'Child job disappeared');
+      }
+      return {
+        jobId: childId,
+        status: finished.status,
+        trackId: finished.trackId ? finished.trackId.toString() : null,
+        result: finished.result ?? null,
+        error: finished.error
+          ? { code: finished.error.code, message: finished.error.message }
+          : null,
+      };
+    };
+
     try {
       const result = await handler({
         jobId,
         payload: startedJob.payload,
         signal: entry.controller.signal,
         report,
+        runChild,
       });
 
       if (entry.timedOut) throw createAbortError('Job timed out');

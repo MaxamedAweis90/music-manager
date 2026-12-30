@@ -4,8 +4,8 @@ Self-hosted, single-user web music manager: ingest audio from YouTube with `yt-d
 `FFmpeg`, compress it, store it on local Linux disk and/or MongoDB GridFS, and stream it in
 a persistent web player.
 
-> Status: **Phase 10 complete** (Categories, playlists & smart filters). Playlist import,
-> bulk sync, and settings arrive in later phases — see the plan.
+> Status: **Phase 11 complete** (Playlist import, bulk sync, settings & reconciliation).
+> Hardening and release polish arrive in Phase 12 — see the plan.
 
 ## Documentation
 
@@ -30,7 +30,7 @@ a persistent web player.
 music-manager/
 ├── client/          # Vite + React + TypeScript + Tailwind SPA
 ├── server/          # Express + TypeScript API, media pipeline, storage sync engine
-├── storage/         # runtime data (tracks/, covers/, tmp/) — contents gitignored
+├── storage/         # runtime data (tracks/, covers/, tmp/, quarantine/) — contents gitignored
 ├── docs/            # business plan + phased implementation plan
 └── AGENTS.md        # rules for coding agents working on this repo
 ```
@@ -121,6 +121,18 @@ sorting by newest/oldest, title, or artist. The Playlists page supports create/e
 adding tracks from the library, removing tracks, and drag-and-drop ordering persisted
 through `PUT /playlists/:id/tracks`, plus keyboard-accessible move up/down controls.
 
+**Playlist import, bulk sync, settings & reconciliation (Phase 11):** the Playlists page
+adds **Import playlist** (YouTube playlist URL, optional name, quality preset) with
+parent-job progress, a per-entry result list (imported, failed, skipped), and a link to
+the created playlist. The Library page adds a **Bulk storage** panel: select tracks (or
+all loaded tracks) and run Push, Pull, or Offload as one background job with live
+progress, skipped/failed reporting, and a refreshed library afterward. Settings adds:
+yt-dlp installed-version display and **Update yt-dlp** with command output and timeout;
+storage usage cards for local disk, GridFS, and track counts by state; and a
+**Reconciliation** scan that reports orphan local files, orphan GridFS files, and missing
+copies, with an explicit confirmation before cleanup quarantines local orphans to
+`storage/quarantine/` and deletes orphan GridFS files. Missing copies are reported only.
+
 `GET http://127.0.0.1:4000/api/v1/health` → `{ "status": "ok", "db": "connected" }`.
 If your local MongoDB requires authentication, include credentials in `MONGODB_URI`
 (e.g. `mongodb://user:pass@127.0.0.1:27017/ugaaswave?authSource=admin`).
@@ -182,6 +194,16 @@ Categories API (`/api/v1/categories`, session required):
 Playlists API (`/api/v1/playlists`, session required):
 - `GET /playlists` → `{ items }` (newest-updated first, with `trackIds` and `trackCount`)
 - `POST /playlists` `{ name, description? }` → `201 { playlist }`
+- `POST /playlists/import` `{ url, preset, name? }` → `202 { jobId }` (shares the
+  track-import rate limiter: 10 requests / 15 min per IP across both routes). Runs `yt-dlp --flat-playlist
+  --dump-single-json --skip-download --no-warnings` to list entries (max 200 imported;
+  extra entries are reported as skipped), then imports each valid entry sequentially as a
+  child `import_url` job on the same queue. Aggregate progress is reported on the parent
+  `import_playlist` job; failed/skipped entries do not abort the rest. The parent result
+  is `{ playlistId, playlistTitle, sourceUrl, total, imported, failed, skipped, entries }`
+  with per-entry `{ index, url, sourceId, title, status, trackId?, jobId?, error? }`;
+  `playlistId` is created only when at least one entry imports. Errors: `400`
+  validation, `422 PLAYLIST_EMPTY`, `502 YT_DLP_FAILED`.
 - `GET /playlists/:id` → `{ playlist, tracks }` (`tracks` returned in saved playlist order)
 - `PATCH /playlists/:id` `{ name?, description? }` → `{ playlist }`
 - `DELETE /playlists/:id` → `{ success: true }` (tracks stay in the library)
@@ -191,18 +213,54 @@ Playlists API (`/api/v1/playlists`, session required):
   ids rejected with `400 UNKNOWN_TRACK_IDS`)
 - `DELETE /playlists/:id/tracks/:trackId` → `{ playlist }` (idempotent remove)
 
+Storage API (`/api/v1/storage`, session required; both routes share a rate limit of 10
+requests / 15 min per IP):
+- `POST /storage/bulk` `{ action: 'push'|'pull'|'offload', trackIds? }` → `202 { jobId }`.
+  Omit `trackIds` to target every track; explicit selections reject unknown ids with
+  `400 UNKNOWN_TRACK_IDS` and more than 500 tracks (or a library over 500 when omitted)
+  with `400 BULK_LIMIT_EXCEEDED`. Tracks already in the target/no-op state are skipped
+  and counted; if none are eligible the route returns `409 NO_ELIGIBLE_TRACKS`. Each
+  eligible track runs sequentially in one `bulk_sync` job; per-track failures do not stop
+  the rest. Job result: `{ action, total, succeeded, failed, skipped, entries }` where
+  entries are `{ trackId, status, storageState?, error? }`.
+- `POST /storage/reconcile` `{ apply?: boolean }` → `202 { jobId }`. Without `apply: true`
+  it scans `storage/tracks/`, `storage/covers/`, GridFS, and `tracks` docs and reports
+  only. With `apply: true` (only after explicit confirmation) local orphans are moved to
+  `storage/quarantine/<tracks|covers>/` and orphan GridFS files are deleted; missing
+  copies are reported only and never auto-deleted. Job result: `{ apply, report, actions }`;
+  `report` has `{ scannedAt, trackCount, scanned, orphans: { local, gridfs }, missing:
+  { local, gridfs }, summary }`, and `actions` has `{ quarantinedLocal, deletedGridfs,
+  errors }`. The UI always scans first and requires confirmation in a dialog before
+  applying cleanup.
+
+Settings API (`/api/v1/settings`, session required):
+- `GET /settings/status` → `{ ytDlp, storage }`. `ytDlp` is `{ available, version, error,
+  checkedAt }` from `yt-dlp --version`; `storage` is `{ local: { audioBytes, coverBytes,
+  totalBytes, audioFiles, coverFiles }, gridfs: { same fields }, tracks: { total, byState:
+  { local_only, synced, db_only } } }` covering local `storage/tracks` + `storage/covers`,
+  GridFS buckets, and track counts by storage state.
+- `POST /settings/yt-dlp/update` → `200 { success, exitCode, output, version, available,
+  checkedAt }` from `yt-dlp -U` (stdout + stderr shown in Settings, output capped at 512
+  KiB, timeout from `YT_DLP_TIMEOUT_MS`). Timeout → `504 YT_DLP_UPDATE_TIMEOUT`; process
+  startup failure → `502 YT_DLP_UPDATE_FAILED`.
+
 Jobs API (`/api/v1/jobs`, session required):
 - `GET /jobs?status=&limit=` → `{ items }` (newest first, limit 1–100 default 20)
 - `GET /jobs/:id` → `{ job }` (explicit DTO; stored payload omitted)
 - `GET /jobs/:id/events` → SSE stream (`text/event-stream`). Emits `queued`,
   `downloading`, `transcoding`, `completed`, `failed` events with `jobId`, `stage`,
   `progress` (plus `message`, `trackId`, or `error` when present), sends an initial
-  snapshot, periodic `: heartbeat` comments, and closes after a terminal event.
+  snapshot, periodic `: heartbeat` comments, and closes after a terminal event. Job types
+  include `import_url`, `import_playlist`, `push_to_db`, `pull_to_local`, `offload_local`,
+  `bulk_sync`, and `reconcile`; non-transcoding stages (`listing`, `importing`,
+  `processing`, `scanning`, `applying`) are surfaced through the `downloading` event
+  type with their actual `stage` name.
 
 Media env vars (optional): `YT_DLP_BIN` (`yt-dlp`), `FFMPEG_BIN` (`ffmpeg`),
-`FFPROBE_BIN` (`ffprobe`), `IMPORT_TIMEOUT_MS` (`600000`). On startup the queue marks stale
-`running` jobs as failed (`JOB_INTERRUPTED`), clears leftover `storage/tmp/*` entries, and
-requeues persisted `queued` jobs.
+`FFPROBE_BIN` (`ffprobe`), `IMPORT_TIMEOUT_MS` (`600000`), `YT_DLP_TIMEOUT_MS` (`60000`,
+used for `yt-dlp --version` and `-U`). On startup the queue marks stale `running` jobs as
+failed (`JOB_INTERRUPTED`), clears leftover `storage/tmp/*` entries, and requeues persisted
+`queued` jobs.
 
 Requirements (installed on the Linux host): Node.js + npm, MongoDB, `ffmpeg`, `ffprobe`,
 `yt-dlp`, and a Gmail account with 2-Step Verification + App Password.

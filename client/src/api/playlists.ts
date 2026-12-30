@@ -1,5 +1,5 @@
 import { apiRequest } from './http';
-import type { TrackDTO } from './tracks';
+import type { ImportPreset, TrackDTO } from './tracks';
 
 export interface PlaylistDTO {
   id: string;
@@ -34,6 +34,34 @@ export interface UpdatePlaylistInput {
   description?: string;
 }
 
+export interface ImportPlaylistInput {
+  url: string;
+  preset: ImportPreset;
+  name?: string;
+}
+
+export interface PlaylistImportEntryResult {
+  index: number;
+  url: string | null;
+  sourceId: string | null;
+  title: string;
+  status: 'imported' | 'failed' | 'skipped';
+  trackId?: string;
+  jobId?: string;
+  error?: string;
+}
+
+export interface PlaylistImportResult {
+  playlistId: string | null;
+  playlistTitle: string;
+  sourceUrl: string;
+  total: number;
+  imported: number;
+  failed: number;
+  skipped: number;
+  entries: PlaylistImportEntryResult[];
+}
+
 export const playlistKeys = {
   all: ['playlists'] as const,
   lists: () => ['playlists', 'list'] as const,
@@ -49,6 +77,13 @@ export const playlistsApi = {
   get(id: string, signal?: AbortSignal): Promise<PlaylistDetailResponse> {
     return apiRequest<PlaylistDetailResponse>(`/playlists/${encodeURIComponent(id)}`, {
       signal,
+    });
+  },
+
+  importUrl(input: ImportPlaylistInput): Promise<{ jobId: string }> {
+    return apiRequest<{ jobId: string }>('/playlists/import', {
+      method: 'POST',
+      body: input,
     });
   },
 

@@ -26,6 +26,7 @@ import {
 import type { TrackDTO } from '../api/tracks';
 import { AddTracksDialog } from '../components/playlists/AddTracksDialog';
 import { PlaylistFormDialog } from '../components/playlists/PlaylistFormDialog';
+import { PlaylistImportDialog } from '../components/playlists/PlaylistImportDialog';
 import { SortableTrackRow } from '../components/playlists/SortableTrackRow';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { PlayIcon, PlaylistIcon, Spinner, TrashIcon } from '../components/icons';
@@ -62,6 +63,7 @@ export default function PlaylistsPage() {
   const [formState, setFormState] = useState<PlaylistFormState | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [addTracksOpen, setAddTracksOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -296,9 +298,14 @@ export default function PlaylistsPage() {
           title="Playlists"
           description="Build listening orders, drag tracks into place, and keep them saved."
         />
-        <Button className="shrink-0" onClick={openCreateForm}>
-          New playlist
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => setImportOpen(true)}>
+            Import playlist
+          </Button>
+          <Button className="shrink-0" onClick={openCreateForm}>
+            New playlist
+          </Button>
+        </div>
       </div>
 
       {playlistsQuery.isPending ? (
@@ -502,6 +509,13 @@ export default function PlaylistsPage() {
           </section>
         </div>
       )}
+
+      {importOpen ? (
+        <PlaylistImportDialog
+          onClose={() => setImportOpen(false)}
+          onImported={(playlistId) => selectPlaylist(playlistId)}
+        />
+      ) : null}
 
       {formState ? (
         <PlaylistFormDialog

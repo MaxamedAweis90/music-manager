@@ -673,6 +673,22 @@ export const STORAGE_JOB_TYPES: Record<
   offload: 'offload_local',
 };
 
+export async function performTrackStorageAction(
+  storageDir: string,
+  action: StorageAction,
+  trackId: string,
+  jobId: string,
+  signal?: AbortSignal,
+): Promise<TrackDoc> {
+  if (action === 'push') {
+    return performPush(storageDir, trackId, signal);
+  }
+  if (action === 'pull') {
+    return performPull(storageDir, trackId, jobId, signal);
+  }
+  return performOffload(storageDir, trackId, jobId, signal);
+}
+
 export function createStorageJobHandlers(deps: { storageDir: string }): Record<
   'push_to_db' | 'pull_to_local' | 'offload_local',
   JobHandler
@@ -690,14 +706,13 @@ export function createStorageJobHandlers(deps: { storageDir: string }): Record<
       const { trackId } = parsed.data;
 
       try {
-        let track: TrackDoc;
-        if (action === 'push') {
-          track = await performPush(storageDir, trackId, signal);
-        } else if (action === 'pull') {
-          track = await performPull(storageDir, trackId, jobId, signal);
-        } else {
-          track = await performOffload(storageDir, trackId, jobId, signal);
-        }
+        const track = await performTrackStorageAction(
+          storageDir,
+          action,
+          trackId,
+          jobId,
+          signal,
+        );
         return {
           trackId,
           result: {
@@ -717,5 +732,89 @@ export function createStorageJobHandlers(deps: { storageDir: string }): Record<
     push_to_db: createHandler('push'),
     pull_to_local: createHandler('pull'),
     offload_local: createHandler('offload'),
+  };
+}
+
+const bulkSyncPayloadSchema = z
+  .object({
+    action: z.enum(['push', 'pull', 'offload']),
+    trackIds: z.array(z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid id')).min(1),
+    skippedCount: z.number().int().min(0).optional(),
+  })
+  .strict();
+
+export function createBulkSyncJobHandler(deps: { storageDir: string }): JobHandler {
+  const { storageDir } = deps;
+
+  return async ({ jobId, payload, signal, report }): Promise<JobHandlerResult> => {
+    const parsed = bulkSyncPayloadSchema.safeParse(payload);
+    if (!parsed.success) {
+      throw new AppError(400, 'INVALID_JOB_PAYLOAD', 'Invalid bulk sync job payload');
+    }
+    const { action, trackIds } = parsed.data;
+    const skipped = parsed.data.skippedCount ?? 0;
+    const total = trackIds.length;
+    const entries: Array<Record<string, unknown>> = [];
+    let succeeded = 0;
+    let failed = 0;
+
+    await report('processing', 0, `Processing ${total} track${total === 1 ? '' : 's'}`);
+
+    for (let index = 0; index < total; index += 1) {
+      throwIfAborted(signal);
+      const trackId = trackIds[index]!;
+      try {
+        const track = await performTrackStorageAction(
+          storageDir,
+          action,
+          trackId,
+          jobId,
+          signal,
+        );
+        succeeded += 1;
+        entries.push({
+          trackId,
+          status: 'succeeded',
+          storageState: track.storageState,
+        });
+      } catch (error) {
+        if (signal?.aborted || isAbortError(error)) throw error;
+        await reconcileTrackRecord(storageDir, trackId).catch(() => undefined);
+        failed += 1;
+        const message =
+          error instanceof AppError
+            ? error.message
+            : error instanceof Error
+              ? error.message
+              : 'Storage operation failed';
+        entries.push({
+          trackId,
+          status: 'failed',
+          error: {
+            code: error instanceof AppError ? error.code : 'STORAGE_ACTION_FAILED',
+            message,
+          },
+        });
+      }
+
+      const progress = Math.round(((index + 1) / total) * 100);
+      await report(
+        'processing',
+        progress,
+        `Processed ${index + 1} of ${total} (${succeeded} succeeded, ${failed} failed)`,
+      );
+    }
+
+    throwIfAborted(signal);
+    return {
+      result: {
+        action,
+        total,
+        succeeded,
+        failed,
+        skipped,
+        entries,
+      },
+    };
   };
 }

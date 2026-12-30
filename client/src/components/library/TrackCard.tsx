@@ -48,12 +48,18 @@ export function TrackCard({
   categories = [],
   view,
   highlighted = false,
+  selected = false,
+  selectionDisabled = false,
+  onSelectChange,
 }: {
   track: TrackDTO;
   allTracks: TrackDTO[];
   categories?: CategoryDTO[];
   view: LibraryView;
   highlighted?: boolean;
+  selected?: boolean;
+  selectionDisabled?: boolean;
+  onSelectChange?: (selected: boolean) => void;
 }) {
   const queryClient = useQueryClient();
   const { pushToast } = useToasts();
@@ -241,6 +247,18 @@ export function TrackCard({
     </>
   );
 
+  const selectControl = onSelectChange ? (
+    <input
+      type="checkbox"
+      checked={selected}
+      onChange={(event) => onSelectChange(event.target.checked)}
+      disabled={selectionDisabled}
+      aria-label={`Select ${track.title}`}
+      title={selected ? 'Deselect track' : 'Select track'}
+      className="h-4 w-4 shrink-0 cursor-pointer accent-ember disabled:cursor-not-allowed disabled:opacity-50"
+    />
+  ) : null;
+
   const progressStatus =
     activeJobId && activeAction ? (
       <span
@@ -279,10 +297,19 @@ export function TrackCard({
         data-track-id={track.id}
         className={cx(
           'group relative flex min-w-0 flex-col overflow-hidden rounded-[1.65rem] border bg-white/[0.035] p-3 shadow-[0_24px_60px_-34px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,255,255,0.08)] transition-colors',
-          highlighted ? 'border-ember/40 bg-ember/[0.05]' : 'border-white/10 hover:border-rose/25',
+          selected
+            ? 'border-ember/55 bg-ember/[0.07]'
+            : highlighted
+              ? 'border-ember/40 bg-ember/[0.05]'
+              : 'border-white/10 hover:border-rose/25',
         )}
       >
         <div className="relative">
+          {selectControl ? (
+            <span className="absolute top-2.5 left-2.5 z-10 inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-black/55 backdrop-blur">
+              {selectControl}
+            </span>
+          ) : null}
           <TrackCover track={track} className="aspect-square w-full rounded-[1.25rem]" />
           <button
             type="button"
@@ -330,10 +357,15 @@ export function TrackCard({
       data-track-id={track.id}
       className={cx(
         'rounded-[1.55rem] border bg-white/[0.035] p-3.5 shadow-[0_20px_50px_-34px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,255,255,0.07)] transition-colors sm:p-4',
-        highlighted ? 'border-ember/40 bg-ember/[0.05]' : 'border-white/10 hover:border-rose/25',
+        selected
+          ? 'border-ember/55 bg-ember/[0.07]'
+          : highlighted
+            ? 'border-ember/40 bg-ember/[0.05]'
+            : 'border-white/10 hover:border-rose/25',
       )}
     >
       <div className="flex items-start gap-3.5 sm:items-center sm:gap-4">
+        {selectControl}
         <TrackCover track={track} className="h-16 w-16 sm:h-[4.5rem] sm:w-[4.5rem]" />
 
         <div className="min-w-0 flex-1">

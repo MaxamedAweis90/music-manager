@@ -13,6 +13,8 @@ import { createCategoriesRouter } from './routes/categories.js';
 import { createHealthRouter } from './routes/health.js';
 import { createJobsRouter } from './routes/jobs.js';
 import { createPlaylistsRouter } from './routes/playlists.js';
+import { createSettingsRouter } from './routes/settings.js';
+import { createStorageRouter } from './routes/storage.js';
 import { createTracksRouter } from './routes/tracks.js';
 import { createAuthService } from './services/auth/authService.js';
 import { createDefaultMailer, type Mailer } from './services/auth/mailer.js';
@@ -23,11 +25,16 @@ import {
 import { JobQueue } from './services/jobs/jobQueue.js';
 import { createJobEventHub } from './services/jobs/sseHub.js';
 import { createImportJobHandler } from './services/media/importService.js';
+import { createPlaylistImportJobHandler } from './services/media/playlistImportService.js';
 import {
   createImportRateLimiter,
   type ImportRateLimits,
 } from './services/media/rateLimit.js';
-import { createStorageJobHandlers } from './services/storage/syncService.js';
+import { createReconcileJobHandler } from './services/storage/reconcileService.js';
+import {
+  createBulkSyncJobHandler,
+  createStorageJobHandlers,
+} from './services/storage/syncService.js';
 
 export interface AppDependencies {
   logger?: Logger;
@@ -56,10 +63,14 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
     hub: jobEventHub,
     handlers: {
       import_url: createImportJobHandler({ config }),
+      import_playlist: createPlaylistImportJobHandler({ config }),
+      bulk_sync: createBulkSyncJobHandler({ storageDir: config.storageDir }),
+      reconcile: createReconcileJobHandler({ storageDir: config.storageDir }),
       ...createStorageJobHandlers({ storageDir: config.storageDir }),
     },
   });
   const importRateLimiter = createImportRateLimiter(deps.importRateLimits);
+  const storageRateLimiter = createImportRateLimiter(deps.importRateLimits);
 
   const app = express();
   app.locals.jobQueue = jobQueue;
@@ -103,7 +114,15 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
     createTracksRouter({ jobQueue, importRateLimiter, storageDir: config.storageDir }),
   );
   app.use(`${API_PREFIX}/categories`, createCategoriesRouter());
-  app.use(`${API_PREFIX}/playlists`, createPlaylistsRouter());
+  app.use(
+    `${API_PREFIX}/playlists`,
+    createPlaylistsRouter({ jobQueue, importRateLimiter }),
+  );
+  app.use(
+    `${API_PREFIX}/storage`,
+    createStorageRouter({ jobQueue, bulkRateLimiter: storageRateLimiter }),
+  );
+  app.use(`${API_PREFIX}/settings`, createSettingsRouter({ config }));
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

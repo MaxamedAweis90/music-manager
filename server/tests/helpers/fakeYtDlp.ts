@@ -18,6 +18,28 @@ export interface FakeVideoConfig {
   progressDelayMs?: number;
 }
 
+export interface FakePlaylistEntryConfig {
+  id?: string;
+  url?: string;
+  webpage_url?: string;
+  title?: string;
+}
+
+export interface FakePlaylistConfig {
+  mode?: 'normal' | 'fail' | 'invalid' | 'empty' | 'hang';
+  title?: string;
+  entries?: Array<string | FakePlaylistEntryConfig>;
+}
+
+export interface FakeYtDlpConfig {
+  version?: string;
+  update?: {
+    mode?: 'normal' | 'fail' | 'hang';
+    output?: string;
+    versionAfter?: string;
+  };
+}
+
 export interface FakeMediaEnv {
   dir: string;
   audioFixturePath: string;
@@ -26,6 +48,8 @@ export interface FakeMediaEnv {
   scriptPath: string;
   logPath: string;
   setVideos: (videos: Record<string, FakeVideoConfig>) => Promise<void>;
+  setPlaylists: (playlists: Record<string, FakePlaylistConfig>) => Promise<void>;
+  setYtDlp: (config: FakeYtDlpConfig) => Promise<void>;
   resetLog: () => Promise<void>;
   readLog: () => Promise<string[][]>;
   close: () => Promise<void>;
@@ -65,7 +89,98 @@ async function main() {
     fs.appendFileSync(control.logPath, JSON.stringify(args) + '\n');
   }
 
+  if (args.includes('--version')) {
+    const version =
+      control.ytDlp && control.ytDlp.version !== undefined
+        ? control.ytDlp.version
+        : '2026.01.01';
+    if (version) process.stdout.write(version + '\n');
+    return;
+  }
+
+  if (args.includes('-U')) {
+    const update = (control.ytDlp && control.ytDlp.update) || {};
+    const updateMode = update.mode || 'normal';
+    if (updateMode === 'hang') {
+      setInterval(() => {}, 60_000);
+      await new Promise(() => {});
+      return;
+    }
+    if (updateMode === 'fail') {
+      process.stdout.write(update.output || 'ERROR: fake update failure\n');
+      process.exitCode = 1;
+      return;
+    }
+    if (update.versionAfter) {
+      const next = { ...control, ytDlp: { ...(control.ytDlp || {}), version: update.versionAfter } };
+      fs.writeFileSync(CONTROL_PATH, JSON.stringify(next));
+    }
+    process.stdout.write(update.output || 'Updating yt-dlp to latest version...\n');
+    return;
+  }
+
   const url = [...args].reverse().find((arg) => arg.startsWith('http://') || arg.startsWith('https://')) ?? '';
+
+  if (args.includes('--flat-playlist') && args.includes('--dump-single-json')) {
+    let playlistKey = 'default';
+    try {
+      const parsed = new URL(url);
+      playlistKey = parsed.searchParams.get('list') || parsed.pathname.replace(/^\/+/, '') || 'default';
+    } catch {
+      // Fall back to default playlist key.
+    }
+    const playlistCfg =
+      (control.playlists && (control.playlists[playlistKey] || control.playlists.default)) || {};
+    const playlistMode = playlistCfg.mode || 'normal';
+    if (playlistMode === 'fail') {
+      process.stderr.write('ERROR: fake playlist listing failed\n');
+      process.exitCode = 1;
+      return;
+    }
+    if (playlistMode === 'hang') {
+      setInterval(() => {}, 60_000);
+      await new Promise(() => {});
+      return;
+    }
+    if (playlistMode === 'invalid') {
+      process.stdout.write('not valid json\n');
+      return;
+    }
+    if (playlistMode !== 'empty' && !Array.isArray(playlistCfg.entries)) {
+      process.stderr.write('ERROR: playlist is not configured\n');
+      process.exitCode = 1;
+      return;
+    }
+    const entries = (playlistCfg.entries || []).map((entry) => {
+      if (typeof entry === 'string') {
+        return {
+          id: entry,
+          url: 'https://www.youtube.com/watch?v=' + entry,
+          webpage_url: 'https://www.youtube.com/watch?v=' + entry,
+          title: 'Fake Entry ' + entry,
+        };
+      }
+      const id =
+        entry.id ||
+        (entry.url || entry.webpage_url
+          ? parseVideoKey(entry.url || entry.webpage_url || '')
+          : '');
+      return {
+        id,
+        url: entry.url || entry.webpage_url || (id ? 'https://www.youtube.com/watch?v=' + id : ''),
+        webpage_url: entry.webpage_url || entry.url || (id ? 'https://www.youtube.com/watch?v=' + id : ''),
+        ...(entry.title ? { title: entry.title } : {}),
+      };
+    });
+    const playlist = {
+      id: playlistKey,
+      title: playlistCfg.title || 'Fake Playlist Title',
+      entries,
+    };
+    process.stdout.write(JSON.stringify(playlist) + '\n');
+    return;
+  }
+
   const key = parseVideoKey(url);
   const cfg = (control.videos && control.videos[key]) || control.default || {};
   const mode = cfg.mode || 'normal';
@@ -197,18 +312,18 @@ export async function createFakeMediaEnv(): Promise<FakeMediaEnv> {
     { mode: 0o755 },
   );
 
-  const writeControl = async (videos: Record<string, FakeVideoConfig>): Promise<void> => {
-    await fs.writeFile(
-      controlPath,
-      JSON.stringify({
-        logPath,
-        audioFixture: audioFixturePath,
-        coverUrl,
-        videos,
-      }),
-    );
+  const control = {
+    logPath,
+    audioFixture: audioFixturePath,
+    coverUrl,
+    videos: {} as Record<string, FakeVideoConfig>,
+    playlists: {} as Record<string, FakePlaylistConfig>,
+    ytDlp: {} as FakeYtDlpConfig,
   };
-  await writeControl({});
+  const writeControl = async (): Promise<void> => {
+    await fs.writeFile(controlPath, JSON.stringify(control));
+  };
+  await writeControl();
 
   return {
     dir,
@@ -217,7 +332,18 @@ export async function createFakeMediaEnv(): Promise<FakeMediaEnv> {
     controlPath,
     scriptPath,
     logPath,
-    setVideos: writeControl,
+    setVideos: async (videos) => {
+      control.videos = videos;
+      await writeControl();
+    },
+    setPlaylists: async (playlists) => {
+      control.playlists = playlists;
+      await writeControl();
+    },
+    setYtDlp: async (config) => {
+      control.ytDlp = config;
+      await writeControl();
+    },
     resetLog: async () => {
       await fs.rm(logPath, { force: true });
     },

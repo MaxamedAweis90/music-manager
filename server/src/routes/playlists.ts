@@ -1,6 +1,9 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
+import type { JobQueue } from '../services/jobs/jobQueue.js';
+import { MEDIA_PRESETS } from '../services/media/presets.js';
+import { youtubeUrlSchema } from '../services/media/url.js';
 import {
   addTrackToPlaylist,
   createPlaylist,
@@ -34,6 +37,12 @@ const updateBodySchema = z
     message: 'Provide at least one field to update',
   });
 
+const importBodySchema = z.strictObject({
+  url: youtubeUrlSchema,
+  preset: z.enum(MEDIA_PRESETS),
+  name: z.string().trim().min(1).max(160).optional(),
+});
+
 const setTracksBodySchema = z.strictObject({
   trackIds: z
     .array(objectIdSchema)
@@ -48,9 +57,31 @@ type PlaylistTrackParams = z.infer<typeof playlistTrackParamsSchema>;
 type CreateBody = z.infer<typeof createBodySchema>;
 type UpdateBody = z.infer<typeof updateBodySchema>;
 type SetTracksBody = z.infer<typeof setTracksBodySchema>;
+type ImportBody = z.infer<typeof importBodySchema>;
 
-export function createPlaylistsRouter(): Router {
+export interface PlaylistsRouterDeps {
+  jobQueue: JobQueue;
+  importRateLimiter: RequestHandler;
+}
+
+export function createPlaylistsRouter(deps: PlaylistsRouterDeps): Router {
+  const { jobQueue, importRateLimiter } = deps;
   const router = Router();
+
+  router.post(
+    '/import',
+    importRateLimiter,
+    validate({ body: importBodySchema }),
+    async (req, res) => {
+      const body = req.validated!.body as ImportBody;
+      const { jobId } = await jobQueue.enqueue('import_playlist', {
+        url: body.url,
+        preset: body.preset,
+        ...(body.name !== undefined ? { name: body.name } : {}),
+      });
+      res.status(202).json({ jobId });
+    },
+  );
 
   router.get('/', async (_req, res) => {
     const items = await listPlaylists();
