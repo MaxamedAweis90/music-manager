@@ -8,8 +8,12 @@ import { useToasts } from '../components/ToastProvider';
 import { Alert, Button, FormField, inputClass, PageHeader } from '../components/ui';
 import { useJobStream } from '../hooks/useJobStream';
 import { cx } from '../lib/cx';
+import {
+  extractYouTubeVideoId,
+  validateYouTubeUrl,
+  youtubeThumbnailUrl,
+} from '../lib/youtube';
 import { getErrorMessage, isUnauthenticatedError } from '../lib/errors';
-import { validateYouTubeUrl } from '../lib/youtube';
 
 const PIPELINE_STEPS = [
   { id: 'queued', label: 'Queued' },
@@ -113,6 +117,8 @@ export default function ImportPage() {
   const [urlError, setUrlError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
+  const [coverUrl, setCoverUrl] = useState<string | null>(null);
+  const [coverQuality, setCoverQuality] = useState<'maxres' | 'hq'>('maxres');
 
   const job = useJobStream(jobId, {
     onCompleted() {
@@ -151,11 +157,41 @@ export default function ImportPage() {
   const active = job.isActive;
   const controlsDisabled = active || importMutation.isPending;
 
+  const videoId = extractYouTubeVideoId(url);
+  const isValidUrl = videoId !== null && !urlError;
+
+  function handleUrlChange(event: React.ChangeEvent<HTMLInputElement>): void {
+    const next = event.target.value;
+    setUrl(next);
+    if (urlError) setUrlError(null);
+    if (submitError) setSubmitError(null);
+
+    const id = extractYouTubeVideoId(next);
+    if (id) {
+      setCoverUrl(youtubeThumbnailUrl(id, coverQuality));
+      setCoverQuality('maxres');
+    } else {
+      setCoverUrl(null);
+    }
+  }
+
+  function handleCoverError(): void {
+    if (coverQuality === 'maxres') {
+      setCoverQuality('hq');
+      if (videoId) {
+        setCoverUrl(youtubeThumbnailUrl(videoId, 'hq'));
+      }
+    } else {
+      setCoverUrl(null);
+    }
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     const validation = validateYouTubeUrl(url);
     if (validation) {
       setUrlError(validation);
+      setCoverUrl(null);
       return;
     }
     setUrlError(null);
@@ -168,6 +204,8 @@ export default function ImportPage() {
     setUrl('');
     setUrlError(null);
     setSubmitError(null);
+    setCoverUrl(null);
+    setCoverQuality('maxres');
     importMutation.reset();
   }
 
@@ -218,11 +256,7 @@ export default function ImportPage() {
                 autoComplete="url"
                 placeholder="https://www.youtube.com/watch?v=…"
                 value={url}
-                onChange={(event) => {
-                  setUrl(event.target.value);
-                  if (urlError) setUrlError(null);
-                  if (submitError) setSubmitError(null);
-                }}
+                onChange={handleUrlChange}
                 disabled={controlsDisabled}
                 aria-invalid={Boolean(urlError)}
                 aria-describedby={`import-url-hint${urlError ? ' import-url-error' : ''}`}
@@ -230,63 +264,86 @@ export default function ImportPage() {
               />
             </FormField>
 
-            <fieldset disabled={controlsDisabled} className="space-y-2.5">
-              <legend className="text-sm font-semibold text-rose-soft/95">Quality preset</legend>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {IMPORT_PRESETS.map((presetId) => {
-                  const info = IMPORT_PRESET_INFO[presetId];
-                  const selected = preset === presetId;
-                  return (
-                    <label
-                      key={presetId}
-                      className={cx(
-                        'relative flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 transition-colors',
-                        selected
-                          ? 'border-ember/50 bg-ember/[0.08] shadow-[0_0_0_1px_rgba(255,181,110,0.15)_inset]'
-                          : 'border-white/10 bg-white/[0.03] hover:border-white/20 hover:bg-white/[0.05]',
-                        controlsDisabled && 'cursor-not-allowed opacity-60',
-                      )}
-                    >
-                      <input
-                        type="radio"
-                        name="preset"
-                        value={presetId}
-                        checked={selected}
-                        onChange={() => setPreset(presetId)}
-                        className="sr-only"
-                      />
-                      <span
-                        aria-hidden="true"
+            {isValidUrl && coverUrl ? (
+              <div className="relative flex items-center justify-center gap-3">
+                <img
+                  src={coverUrl}
+                  alt="Track cover preview"
+                  onError={handleCoverError}
+                  loading="lazy"
+                  className="rounded-xl border border-white/10 bg-white/[0.03] aspect-video object-cover shadow-[0_0_30px_rgba(255,92,130,0.35)]"
+                />
+                {coverQuality === 'maxres' && (
+                  <span className="absolute bottom-1.5 right-1.5 text-[0.6rem] font-semibold text-muted/70 bg-black/40 px-1.5 py-0.5 rounded-full">
+                    preview
+                  </span>
+                )}
+              </div>
+            ) : null}
+
+            {isValidUrl ? (
+              <fieldset disabled={controlsDisabled} className="space-y-2.5">
+                <legend className="text-sm font-semibold text-rose-soft/95">Quality preset</legend>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {IMPORT_PRESETS.map((presetId) => {
+                    const info = IMPORT_PRESET_INFO[presetId];
+                    const selected = preset === presetId;
+                    return (
+                      <label
+                        key={presetId}
                         className={cx(
-                          'mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border',
+                          'relative flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 transition-colors',
                           selected
-                            ? 'border-ember bg-ember text-[#2a0a16]'
-                            : 'border-white/25 bg-white/[0.04]',
+                            ? 'border-ember/50 bg-ember/[0.08] shadow-[0_0_0_1px_rgba(255,181,110,0.15)_inset]'
+                            : 'border-white/10 bg-white/[0.03] hover:border-white/20 hover:bg-white/[0.05]',
+                          controlsDisabled && 'cursor-not-allowed opacity-60',
                         )}
                       >
-                        {selected ? <CheckIcon className="h-2.5 w-2.5" /> : null}
-                      </span>
-                      <span className="min-w-0">
-                        <span className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-semibold text-ink">{info.label}</span>
-                          <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.08em] text-muted">
-                            {info.format}
+                        <input
+                          type="radio"
+                          name="preset"
+                          value={presetId}
+                          checked={selected}
+                          onChange={() => setPreset(presetId)}
+                          className="sr-only"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className={cx(
+                            'mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border',
+                            selected
+                              ? 'border-ember bg-ember text-[#2a0a16]'
+                              : 'border-white/25 bg-white/[0.04]',
+                          )}
+                        >
+                          {selected ? <CheckIcon className="h-2.5 w-2.5" /> : null}
+                        </span>
+                        <span className="min-w-0">
+                          <span className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-semibold text-ink">{info.label}</span>
+                            <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.08em] text-muted">
+                              {info.format}
+                            </span>
+                          </span>
+                          <span className="mt-1 block text-xs leading-relaxed text-muted">
+                            {info.description}
                           </span>
                         </span>
-                        <span className="mt-1 block text-xs leading-relaxed text-muted">
-                          {info.description}
-                        </span>
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            ) : null}
 
             {submitError ? <Alert tone="error">{submitError}</Alert> : null}
 
             <div className="flex flex-wrap items-center gap-3">
-              <Button type="submit" pending={importMutation.isPending} disabled={controlsDisabled}>
+              <Button
+                type="submit"
+                pending={importMutation.isPending}
+                disabled={controlsDisabled}
+              >
                 {active ? 'Import in progress…' : 'Import track'}
               </Button>
               {jobId ? (

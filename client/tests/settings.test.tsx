@@ -107,6 +107,19 @@ describe('settings maintenance panels', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     renderWithProviders(<AppRoutes />, { route: '/settings' });
+
+    const tablist = await screen.findByRole('tablist', { name: 'Settings sections' });
+    expect(within(tablist).getAllByRole('tab')).toHaveLength(3);
+    expect(within(tablist).getByRole('tab', { name: 'Profile' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(within(tablist).getByRole('tab', { name: 'Storage' })).toBeInTheDocument();
+    expect(within(tablist).getByRole('tab', { name: 'Sessions' })).toBeInTheDocument();
+    const profilePanel = screen.getByRole('tabpanel', { name: 'Profile' });
+    expect(await within(profilePanel).findByText(EMAIL)).toBeInTheDocument();
+
+    await user.click(within(tablist).getByRole('tab', { name: 'Storage' }));
     expect(await screen.findByText('yt-dlp 2026.01.01')).toBeInTheDocument();
 
     const storageSection = screen.getByRole('region', { name: 'Storage usage' });
@@ -224,6 +237,7 @@ describe('settings maintenance panels', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     renderWithProviders(<AppRoutes />, { route: '/settings' });
+    await user.click(await screen.findByRole('tab', { name: 'Storage' }));
     await screen.findByText('yt-dlp 2026.01.01');
     const initialStatusFetches = statusFetches;
 

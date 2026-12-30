@@ -31,11 +31,16 @@ describe('import page', () => {
     renderWithProviders(<AppRoutes />, { route: '/import' });
 
     expect(await screen.findByRole('heading', { name: 'Import' })).toBeInTheDocument();
+
+    // Formats are hidden until a valid YouTube URL is pasted.
+    const urlInput = screen.getByLabelText('YouTube URL');
+    await user.type(urlInput, VIDEO_URL);
     expect(screen.getByRole('radio', { name: /MP3 192 kbps/ })).toBeChecked();
     expect(screen.getByText('High quality with broad device compatibility.')).toBeInTheDocument();
     expect(screen.getByText('Efficient modern codec with strong quality per byte.')).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText('YouTube URL'), 'https://example.com/watch?v=abc');
+    await user.clear(urlInput);
+    await user.type(urlInput, 'https://example.com/watch?v=abc');
     await user.click(screen.getByRole('button', { name: 'Import track' }));
     expect(await screen.findByText('Only YouTube links are supported.')).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalledWith(
@@ -43,7 +48,6 @@ describe('import page', () => {
       expect.objectContaining({ method: 'POST' }),
     );
 
-    const urlInput = screen.getByLabelText('YouTube URL');
     await user.clear(urlInput);
     await user.type(urlInput, VIDEO_URL);
     await user.click(screen.getByRole('radio', { name: /Opus 96 kbps/ }));

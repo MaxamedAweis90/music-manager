@@ -5,6 +5,7 @@ import {
   playlistKeys,
   playlistsApi,
   type PlaylistImportResult,
+  type PlaylistPreviewResult,
 } from '../../api/playlists';
 import {
   IMPORT_PRESETS,
@@ -14,8 +15,12 @@ import {
 } from '../../api/tracks';
 import { useJobStream } from '../../hooks/useJobStream';
 import { cx } from '../../lib/cx';
+import {
+  extractYouTubeVideoId,
+  validateYouTubeUrl,
+  youtubeThumbnailUrl,
+} from '../../lib/youtube';
 import { getErrorMessage, isUnauthenticatedError } from '../../lib/errors';
-import { validateYouTubeUrl } from '../../lib/youtube';
 import { Spinner } from '../icons';
 import { useToasts } from '../ToastProvider';
 import { Alert, Button, FormField, inputClass } from '../ui';
@@ -56,6 +61,12 @@ export function PlaylistImportDialog({
   const [resultLoading, setResultLoading] = useState(false);
   const [resultError, setResultError] = useState<string | null>(null);
   const [failureMessage, setFailureMessage] = useState<string | null>(null);
+  const [preview, setPreview] = useState<PlaylistPreviewResult | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [selectedIndices, setSelectedIndices] = useState<Set<number>>(
+    () => new Set(),
+  );
   const importedNotified = useRef(false);
 
   const job = useJobStream(jobId, {
@@ -101,7 +112,12 @@ export function PlaylistImportDialog({
   });
 
   const importMutation = useMutation({
-    mutationFn: playlistsApi.importUrl,
+    mutationFn: (input: {
+      url: string;
+      preset: ImportPreset;
+      name?: string;
+      entryIndices: number[];
+    }) => playlistsApi.importUrl(input),
     onSuccess(response) {
       setSubmitError(null);
       setFailureMessage(null);
@@ -116,13 +132,25 @@ export function PlaylistImportDialog({
   });
 
   const active = job.isActive;
-  const busy = active || importMutation.isPending || resultLoading;
+  const busy =
+    active || importMutation.isPending || resultLoading || previewLoading;
   const locked = busy || jobId !== null;
   const completed = job.status === 'completed';
   const failed = job.status === 'failed';
+  const selectedCount = selectedIndices.size;
+  const hasSelection = selectedCount > 0;
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
+  function handleUrlChange(event: React.ChangeEvent<HTMLInputElement>): void {
+    const next = event.target.value;
+    setUrl(next);
+    if (urlError) setUrlError(null);
+    if (submitError) setSubmitError(null);
+    setPreview(null);
+    setPreviewError(null);
+    setSelectedIndices(new Set());
+  }
+
+  async function handlePreview(): Promise<void> {
     const validation = validateYouTubeUrl(url);
     if (validation) {
       setUrlError(validation);
@@ -130,11 +158,67 @@ export function PlaylistImportDialog({
     }
     setUrlError(null);
     setSubmitError(null);
+    setPreview(null);
+    setPreviewError(null);
+    setPreviewLoading(true);
+    try {
+      const data = await playlistsApi.previewPlaylistEntries(url.trim());
+      setPreview(data);
+      // Select all entries by default.
+      setSelectedIndices(
+        new Set(data.entries.map((entry) => entry.index)),
+      );
+    } catch (error) {
+      if (isUnauthenticatedError(error)) return;
+      setPreviewError(getErrorMessage(error));
+    } finally {
+      setPreviewLoading(false);
+    }
+  }
+
+  function toggleEntry(index: number): void {
+    setSelectedIndices((previous) => {
+      const next = new Set(previous);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
+  }
+
+  function toggleAll(checked: boolean): void {
+    if (checked) {
+      setSelectedIndices(
+        new Set((preview?.entries.map((entry) => entry.index) ?? [])),
+      );
+    } else {
+      setSelectedIndices(new Set());
+    }
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    doSubmit();
+  }
+
+  function doSubmit(): void {
+    const validation = validateYouTubeUrl(url);
+    if (validation) {
+      setUrlError(validation);
+      return;
+    }
+    if (!hasSelection) {
+      setSubmitError('Select at least one entry to import.');
+      return;
+    }
+    setUrlError(null);
+    setSubmitError(null);
     const trimmedName = name.trim();
+    const indices = Array.from(selectedIndices).sort((a, b) => a - b);
     importMutation.mutate({
       url: url.trim(),
       preset,
       ...(trimmedName ? { name: trimmedName } : {}),
+      entryIndices: indices,
     });
   }
 
@@ -145,6 +229,9 @@ export function PlaylistImportDialog({
     setFailureMessage(null);
     setSubmitError(null);
     setUrlError(null);
+    setPreview(null);
+    setPreviewError(null);
+    setSelectedIndices(new Set());
     importMutation.reset();
   }
 
@@ -164,7 +251,8 @@ export function PlaylistImportDialog({
           Import playlist
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-muted">
-          Paste a public YouTube playlist link. Entries are imported one at a time through the
+          Paste a public YouTube playlist link, preview the entries, then choose
+          which ones to import. Entries are imported one at a time through the
           same queue, and failed entries are reported without stopping the rest.
         </p>
 
@@ -182,45 +270,151 @@ export function PlaylistImportDialog({
               autoComplete="url"
               placeholder="https://www.youtube.com/playlist?list=…"
               value={url}
-              onChange={(event) => {
-                setUrl(event.target.value);
-                if (urlError) setUrlError(null);
-                if (submitError) setSubmitError(null);
-              }}
+              onChange={handleUrlChange}
               disabled={locked}
               aria-invalid={Boolean(urlError)}
               className={cx(inputClass, urlError && 'border-danger/60')}
             />
           </FormField>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FormField id="playlist-import-name" label="Playlist name (optional)">
-              <input
-                id="playlist-import-name"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                placeholder="Defaults to the playlist title"
-                maxLength={160}
-                disabled={locked}
-                className={inputClass}
-              />
-            </FormField>
-            <FormField id="playlist-import-preset" label="Quality preset">
-              <select
-                id="playlist-import-preset"
-                value={preset}
-                onChange={(event) => setPreset(event.target.value as ImportPreset)}
-                disabled={locked}
-                className={cx(inputClass, 'min-h-12')}
-              >
-                {IMPORT_PRESETS.map((presetId) => (
-                  <option key={presetId} value={presetId}>
-                    {IMPORT_PRESET_INFO[presetId].label}
-                  </option>
-                ))}
-              </select>
-            </FormField>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handlePreview}
+              disabled={!url.trim() || previewLoading || locked}
+              pending={previewLoading}
+            >
+              {previewLoading ? 'Loading entries…' : 'Preview entries'}
+            </Button>
+            {previewError && (
+              <Alert tone="error">{previewError}</Alert>
+            )}
           </div>
+
+          {!jobId ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField id="playlist-import-name" label="Playlist name (optional)">
+                <input
+                  id="playlist-import-name"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  placeholder="Defaults to the playlist title"
+                  maxLength={160}
+                  disabled={locked}
+                  className={inputClass}
+                />
+              </FormField>
+              <FormField id="playlist-import-preset" label="Quality preset">
+                <select
+                  id="playlist-import-preset"
+                  value={preset}
+                  onChange={(event) => setPreset(event.target.value as ImportPreset)}
+                  disabled={locked}
+                  className={cx(inputClass, 'min-h-12')}
+                >
+                  {IMPORT_PRESETS.map((presetId) => (
+                    <option key={presetId} value={presetId}>
+                      {IMPORT_PRESET_INFO[presetId].label}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+            </div>
+          ) : null}
+
+          {preview && !jobId ? (
+            <section
+              aria-label="Playlist entries"
+              className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-ink">
+                    {preview.title}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    {preview.entries.length} entr{preview.entries.length === 1 ? 'y' : 'ies'}
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => toggleAll(selectedCount === preview.entries.length)}
+                >
+                  {selectedCount === preview.entries.length ? 'Select none' : 'Select all'}
+                </Button>
+              </div>
+
+              <ul
+                aria-label="Playlist entries"
+                className="max-h-96 space-y-1.5 overflow-y-auto pr-1"
+              >
+                {preview.entries.map((entry) => {
+                  const videoId = entry.sourceId ?? extractYouTubeVideoId(entry.url ?? '');
+                  const thumb = videoId ? youtubeThumbnailUrl(videoId, 'hq') : null;
+                  const isSelected = selectedIndices.has(entry.index);
+                  return (
+                    <li
+                      key={entry.index}
+                      className={cx(
+                        'flex items-start gap-2.5 rounded-xl border p-3 transition-colors',
+                        isSelected
+                          ? 'border-ember/50 bg-ember/[0.08]'
+                          : 'border-white/8 bg-white/[0.025] hover:border-white/20',
+                      )}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleEntry(entry.index)}
+                        className="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-ember disabled:cursor-not-allowed disabled:opacity-50"
+                        disabled={locked}
+                      />
+                      {thumb ? (
+                        <img
+                          src={thumb}
+                          alt=""
+                          className="w-12 h-12 shrink-0 rounded-xl object-cover border border-white/10 bg-black/20"
+                          onError={(event) => {
+                            (event.target as HTMLImageElement).src = '';
+                          }}
+                        />
+                      ) : (
+                        <div className="w-12 h-12 shrink-0 rounded-xl bg-white/[0.05] flex items-center justify-center text-[0.6rem] text-muted">
+                          ?
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-semibold text-ink">
+                          {entry.index + 1}. {entry.title}
+                        </p>
+                        {entry.url ? (
+                          <p className="mt-0.5 text-[0.65rem] text-muted/70 truncate">
+                            {entry.url}
+                          </p>
+                        ) : null}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/10">
+                <span className="text-xs font-semibold text-muted">
+                  {selectedCount} of {preview.entries.length} selected
+                </span>
+                <Button
+                  variant="secondary"
+                  onClick={doSubmit}
+                  disabled={!hasSelection || locked}
+                  pending={importMutation.isPending}
+                >
+                  Import selected ({selectedCount})
+                </Button>
+              </div>
+            </section>
+          ) : null}
 
           {submitError ? <Alert tone="error">{submitError}</Alert> : null}
 
@@ -283,7 +477,9 @@ export function PlaylistImportDialog({
               {completed && result ? (
                 <div className="space-y-3">
                   <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-3">
-                    <p className="text-sm font-semibold text-ink">{result.playlistTitle}</p>
+                    <p className="text-sm font-semibold text-ink">
+                      {result.playlistTitle}
+                    </p>
                     <p className="mt-0.5 text-xs text-muted">
                       {result.imported} imported · {result.failed} failed · {result.skipped}{' '}
                       skipped · {result.total} total
@@ -351,7 +547,11 @@ export function PlaylistImportDialog({
                 <Button variant="ghost" onClick={handleClose} disabled={busy}>
                   Cancel
                 </Button>
-                <Button type="submit" pending={busy} disabled={locked}>
+                <Button
+                  type="submit"
+                  pending={busy}
+                  disabled={locked || !hasSelection}
+                >
                   Start import
                 </Button>
               </>

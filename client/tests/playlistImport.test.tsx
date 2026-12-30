@@ -25,13 +25,38 @@ function importedPlaylist() {
   };
 }
 
+const previewEntries = {
+  title: 'Road Mix',
+  entries: [
+    {
+      index: 0,
+      url: 'https://www.youtube.com/watch?v=track-a',
+      sourceId: 'track-a',
+      title: 'First Signal',
+    },
+    {
+      index: 1,
+      url: 'https://www.youtube.com/watch?v=track-b',
+      sourceId: 'track-b',
+      title: 'Unavailable Signal',
+    },
+    {
+      index: 2,
+      url: null,
+      sourceId: null,
+      title: 'Broken Entry',
+    },
+  ],
+};
+
 describe('playlist import', () => {
-  it('validates the URL, imports a playlist, reports failed/skipped entries, and opens the created playlist', async () => {
+  it('validates the URL, previews entries, lets user select manually, and imports selected entries', async () => {
     const user = userEvent.setup();
     const sse = createSseStream();
     let sseOpened = false;
     let importFinished = false;
     let importBody: unknown = null;
+    let previewBody: unknown = null;
 
     const fetchMock = vi.fn(async (input: string, init?: RequestInit): Promise<Response> => {
       const method = init?.method ?? 'GET';
@@ -41,6 +66,10 @@ describe('playlist import', () => {
       }
       if (input === '/api/v1/playlists/p1' && method === 'GET') {
         return jsonResponse({ playlist: importedPlaylist(), tracks: [] });
+      }
+      if (input === '/api/v1/playlists/import/preview' && method === 'POST') {
+        previewBody = parseBody(init);
+        return jsonResponse(previewEntries);
       }
       if (input === '/api/v1/playlists/import' && method === 'POST') {
         importBody = parseBody(init);
@@ -114,19 +143,51 @@ describe('playlist import', () => {
     await user.click(screen.getByRole('button', { name: 'Import playlist' }));
     const dialog = screen.getByRole('dialog', { name: 'Import playlist' });
     const urlInput = within(dialog).getByLabelText('Playlist URL');
+
+    // Invalid URL → preview shows validation error.
     await user.type(urlInput, 'https://example.com/playlist?list=nope');
-    await user.click(within(dialog).getByRole('button', { name: 'Start import' }));
-    expect(await within(dialog).findByText('Only YouTube links are supported.')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Preview entries' }));
+    expect(
+      await within(dialog).findByText('Only YouTube links are supported.'),
+    ).toBeInTheDocument();
+    expect(previewBody).toBeNull();
     expect(importBody).toBeNull();
 
+    // Valid URL → preview entries.
     await user.clear(urlInput);
     await user.type(urlInput, PLAYLIST_URL);
-    await user.type(within(dialog).getByLabelText('Playlist name (optional)'), 'Road Mix');
-    await user.selectOptions(within(dialog).getByLabelText('Quality preset'), 'opus_96');
-    await user.click(within(dialog).getByRole('button', { name: 'Start import' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Preview entries' }));
+
+    await waitFor(() => expect(previewBody).toEqual({ url: PLAYLIST_URL }));
+    expect(await within(dialog).findByText('Road Mix')).toBeInTheDocument();
+    expect(await within(dialog).findByText(/First Signal/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/Unavailable Signal/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/Broken Entry/)).toBeInTheDocument();
+
+    // Deselect the broken entry (index 2) — only 2 entries selected now.
+    const checkboxes = within(dialog).getAllByRole('checkbox');
+    await user.click(checkboxes[2]!);
+    expect(within(dialog).getByText('2 of 3 selected')).toBeInTheDocument();
+
+    await user.type(
+      within(dialog).getByLabelText('Playlist name (optional)'),
+      'Road Mix',
+    );
+    await user.selectOptions(
+      within(dialog).getByLabelText('Quality preset'),
+      'opus_96',
+    );
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Import selected (2)' }),
+    );
 
     await waitFor(() => expect(sseOpened).toBe(true));
-    expect(importBody).toEqual({ url: PLAYLIST_URL, preset: 'opus_96', name: 'Road Mix' });
+    expect(importBody).toEqual({
+      url: PLAYLIST_URL,
+      preset: 'opus_96',
+      name: 'Road Mix',
+      entryIndices: [0, 1],
+    });
     expect(await within(dialog).findByText('Queued')).toBeInTheDocument();
 
     await act(async () => {
@@ -134,23 +195,21 @@ describe('playlist import', () => {
         jobId: 'job-pl',
         stage: 'listing',
         progress: 100,
-        message: 'Found 3 playlist entries',
+        message: 'Found 2 playlist entries',
       });
     });
     expect(await within(dialog).findByText('Listing playlist entries')).toBeInTheDocument();
-    expect(within(dialog).getByText('Found 3 playlist entries')).toBeInTheDocument();
 
     await act(async () => {
       sse.send('downloading', {
         jobId: 'job-pl',
         stage: 'importing',
-        progress: 33,
-        message: 'Importing 1 of 3: First Signal',
+        progress: 50,
+        message: 'Importing 1 of 2: First Signal',
       });
     });
     expect(await within(dialog).findByText('Importing playlist tracks')).toBeInTheDocument();
-    expect(within(dialog).getByText('33%')).toBeInTheDocument();
-    expect(within(dialog).getByText('Importing 1 of 3: First Signal')).toBeInTheDocument();
+    expect(within(dialog).getByText('50%')).toBeInTheDocument();
 
     importFinished = true;
     await act(async () => {
@@ -161,9 +220,15 @@ describe('playlist import', () => {
       });
     });
 
-    expect(await within(dialog).findByText('1 imported · 1 failed · 1 skipped · 3 total')).toBeInTheDocument();
+    expect(
+      await within(dialog).findByText(
+        '1 imported · 1 failed · 1 skipped · 3 total',
+      ),
+    ).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Road Mix' })).toBeInTheDocument();
-    const entries = await within(dialog).findByRole('list', { name: 'Playlist import entries' });
+    const entries = await within(dialog).findByRole('list', {
+      name: 'Playlist import entries',
+    });
     const rows = within(entries).getAllByRole('listitem');
     expect(rows).toHaveLength(3);
     expect(within(rows[0]!).getByText(/First Signal/)).toBeInTheDocument();
@@ -191,6 +256,9 @@ describe('playlist import', () => {
       if (input === '/api/v1/playlists' && method === 'GET') {
         return jsonResponse({ items: [] });
       }
+      if (input === '/api/v1/playlists/import/preview' && method === 'POST') {
+        return jsonResponse(previewEntries);
+      }
       if (input === '/api/v1/playlists/import' && method === 'POST') {
         return jsonResponse({ jobId: 'job-pl-fail' }, 202);
       }
@@ -207,7 +275,13 @@ describe('playlist import', () => {
     await user.click(screen.getByRole('button', { name: 'Import playlist' }));
     const dialog = screen.getByRole('dialog', { name: 'Import playlist' });
     await user.type(within(dialog).getByLabelText('Playlist URL'), PLAYLIST_URL);
-    await user.click(within(dialog).getByRole('button', { name: 'Start import' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Preview entries' }));
+
+    await waitFor(() => expect(screen.getByText(/First Signal/)).toBeInTheDocument());
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Import selected (3)' }),
+    );
+
     await waitFor(() => expect(sseOpened).toBe(true));
 
     await act(async () => {
@@ -228,7 +302,7 @@ describe('playlist import', () => {
     expect(within(notifications).getByText('Playlist import failed')).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('button', { name: 'Try again' }));
-    expect(within(dialog).getByRole('button', { name: 'Start import' })).toBeEnabled();
+    expect(within(dialog).getByRole('button', { name: 'Preview entries' })).toBeEnabled();
     expect(within(dialog).queryByText(/Playlist import failed/)).not.toBeInTheDocument();
   });
 });

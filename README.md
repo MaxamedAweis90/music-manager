@@ -126,12 +126,14 @@ adds **Import playlist** (YouTube playlist URL, optional name, quality preset) w
 parent-job progress, a per-entry result list (imported, failed, skipped), and a link to
 the created playlist. The Library page adds a **Bulk storage** panel: select tracks (or
 all loaded tracks) and run Push, Pull, or Offload as one background job with live
-progress, skipped/failed reporting, and a refreshed library afterward. Settings adds:
-yt-dlp installed-version display and **Update yt-dlp** with command output and timeout;
-storage usage cards for local disk, GridFS, and track counts by state; and a
-**Reconciliation** scan that reports orphan local files, orphan GridFS files, and missing
-copies, with an explicit confirmation before cleanup quarantines local orphans to
-`storage/quarantine/` and deletes orphan GridFS files. Missing copies are reported only.
+progress, skipped/failed reporting, and a refreshed library afterward. Settings is split
+into three top tabs: **Profile** (account email + change password), **Storage** (yt-dlp
+installed-version display and **Update yt-dlp** with command output and timeout; storage
+usage cards for local disk, GridFS, and track counts by state; and a **Reconciliation**
+scan that reports orphan local files, orphan GridFS files, and missing copies, with an
+explicit confirmation before cleanup quarantines local orphans to
+`storage/quarantine/` and deletes orphan GridFS files — missing copies are reported
+only), and **Sessions** (saved devices and active sessions).
 
 `GET http://127.0.0.1:4000/api/v1/health` → `{ "status": "ok", "db": "connected" }`.
 If your local MongoDB requires authentication, include credentials in `MONGODB_URI`

@@ -38,6 +38,19 @@ export interface ImportPlaylistInput {
   url: string;
   preset: ImportPreset;
   name?: string;
+  entryIndices?: number[];
+}
+
+export interface PlaylistPreviewEntry {
+  index: number;
+  url: string | null;
+  sourceId: string | null;
+  title: string;
+}
+
+export interface PlaylistPreviewResult {
+  title: string;
+  entries: PlaylistPreviewEntry[];
 }
 
 export interface PlaylistImportEntryResult {
@@ -84,6 +97,13 @@ export const playlistsApi = {
     return apiRequest<{ jobId: string }>('/playlists/import', {
       method: 'POST',
       body: input,
+    });
+  },
+
+  previewPlaylistEntries(url: string): Promise<PlaylistPreviewResult> {
+    return apiRequest<PlaylistPreviewResult>('/playlists/import/preview', {
+      method: 'POST',
+      body: { url },
     });
   },
 

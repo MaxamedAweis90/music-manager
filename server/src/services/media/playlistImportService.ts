@@ -14,15 +14,52 @@ import { normalizeYouTubeUrl, youtubeUrlSchema } from './url.js';
 
 export const MAX_PLAYLIST_ENTRIES = 200;
 
+export interface YtDlpConfig {
+  ytDlpBin: string;
+}
+
 export const playlistImportPayloadSchema = z
   .object({
     url: youtubeUrlSchema,
     preset: z.enum(MEDIA_PRESETS),
     name: z.string().trim().min(1).max(160).optional(),
+    entryIndices: z
+      .array(z.number().int().min(0))
+      .optional()
+      .refine(
+        (ids) => !ids || new Set(ids).size === ids.length,
+        { message: 'Duplicate entry indices' },
+      ),
   })
   .strict();
 
 export type PlaylistImportPayload = z.infer<typeof playlistImportPayloadSchema>;
+
+export interface PlaylistPreviewBody {
+  url: string;
+}
+
+export async function previewPlaylistEntries(
+  config: YtDlpConfig,
+  url: string,
+  signal: AbortSignal,
+): Promise<PlaylistPreviewResult> {
+  const playlist = await discoverPlaylist(config, url, signal);
+  const entries = playlist.entries.map((entry, index) =>
+    resolveEntry(entry, index),
+  );
+  return {
+    title: playlist.title,
+    entries: entries.map((entry, index) => ({
+      index,
+      url: entry.url,
+      sourceId: entry.sourceId,
+      title: entry.title,
+    })),
+  };
+}
+
+export { discoverPlaylist, resolveEntry };
 
 const rawPlaylistEntrySchema = z
   .object({
@@ -54,6 +91,13 @@ interface ResolvedEntry {
   title: string;
 }
 
+export interface PlaylistPreviewEntry {
+  index: number;
+  url: string | null;
+  sourceId: string | null;
+  title: string;
+}
+
 export interface PlaylistImportEntryResult {
   index: number;
   url: string | null;
@@ -76,6 +120,11 @@ export interface PlaylistImportResult {
   entries: PlaylistImportEntryResult[];
 }
 
+export interface PlaylistPreviewResult {
+  title: string;
+  entries: PlaylistPreviewEntry[];
+}
+
 function cleanText(value: string | null | undefined, maxLength = 300): string {
   if (typeof value !== 'string') return '';
   return value.trim().slice(0, maxLength);
@@ -91,7 +140,7 @@ function toolErrorSummary(label: string, stderr: string, stdout: string): string
 }
 
 async function runYtDlp(
-  config: AppConfig,
+  config: YtDlpConfig,
   args: string[],
   signal: AbortSignal,
 ): Promise<RunProcessResult> {
@@ -105,7 +154,7 @@ async function runYtDlp(
 }
 
 async function discoverPlaylist(
-  config: AppConfig,
+  config: YtDlpConfig,
   url: string,
   signal: AbortSignal,
 ): Promise<PlaylistDiscovery> {
@@ -190,10 +239,10 @@ export function createPlaylistImportJobHandler(deps: { config: AppConfig }): Job
     if (!parsedPayload.success) {
       throw new AppError(400, 'INVALID_JOB_PAYLOAD', 'Invalid playlist import job payload');
     }
-    const { url, preset, name } = parsedPayload.data;
+    const { url, preset, name, entryIndices } = parsedPayload.data;
 
     await report('listing', 0, 'Listing playlist entries');
-    const playlist = await discoverPlaylist(config, url, signal);
+    const playlist = await discoverPlaylist({ ytDlpBin: config.ytDlpBin }, url, signal);
     await report(
       'listing',
       100,
@@ -201,15 +250,29 @@ export function createPlaylistImportJobHandler(deps: { config: AppConfig }): Job
     );
     throwIfAborted(signal);
 
-    const total = playlist.entries.length;
+    const selectedIndices = entryIndices ?? playlist.entries.map((_, i) => i);
+    const total = selectedIndices.length;
     const entries: PlaylistImportEntryResult[] = [];
     const importedTrackIds: string[] = [];
     let imported = 0;
     let failed = 0;
     let skipped = 0;
 
-    for (let index = 0; index < total; index += 1) {
+    for (let position = 0; position < total; position += 1) {
+      const index = selectedIndices[position]!;
       throwIfAborted(signal);
+      if (index < 0 || index >= playlist.entries.length) {
+        skipped += 1;
+        entries.push({
+          index,
+          url: null,
+          sourceId: null,
+          title: `Entry ${index + 1}`,
+          status: 'skipped',
+          error: 'Entry index out of range',
+        });
+        continue;
+      }
       const resolved = resolveEntry(playlist.entries[index]!, index);
 
       if (index >= MAX_PLAYLIST_ENTRIES) {
@@ -237,7 +300,7 @@ export function createPlaylistImportJobHandler(deps: { config: AppConfig }): Job
         });
         await report(
           'importing',
-          Math.round(((index + 1) / total) * 100),
+          Math.round(((position + 1) / total) * 100),
           `Skipped ${resolved.title}`,
         );
         continue;
@@ -245,8 +308,8 @@ export function createPlaylistImportJobHandler(deps: { config: AppConfig }): Job
 
       await report(
         'importing',
-        Math.round((index / total) * 100),
-        `Importing ${index + 1} of ${total}: ${resolved.title}`,
+        Math.round((position / total) * 100),
+        `Importing ${position + 1} of ${total}: ${resolved.title}`,
       );
       const child = await runChild('import_url', { url: resolved.url, preset });
       if (child.status === 'completed' && child.trackId) {
@@ -275,7 +338,7 @@ export function createPlaylistImportJobHandler(deps: { config: AppConfig }): Job
       }
       await report(
         'importing',
-        Math.round(((index + 1) / total) * 100),
+        Math.round(((position + 1) / total) * 100),
         `Imported ${imported} of ${total} (${failed} failed, ${skipped} skipped)`,
       );
     }

@@ -116,7 +116,11 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
   app.use(`${API_PREFIX}/categories`, createCategoriesRouter());
   app.use(
     `${API_PREFIX}/playlists`,
-    createPlaylistsRouter({ jobQueue, importRateLimiter }),
+    createPlaylistsRouter({
+      jobQueue,
+      importRateLimiter,
+      config: { ytDlpBin: config.ytDlpBin },
+    }),
   );
   app.use(
     `${API_PREFIX}/storage`,

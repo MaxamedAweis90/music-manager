@@ -14,6 +14,9 @@ import {
   setPlaylistTracks,
   updatePlaylist,
 } from '../services/library/playlistService.js';
+import {
+  previewPlaylistEntries,
+} from '../services/media/playlistImportService.js';
 
 const objectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid id');
 
@@ -37,10 +40,21 @@ const updateBodySchema = z
     message: 'Provide at least one field to update',
   });
 
+const importPreviewBodySchema = z.strictObject({
+  url: youtubeUrlSchema,
+});
+
 const importBodySchema = z.strictObject({
   url: youtubeUrlSchema,
   preset: z.enum(MEDIA_PRESETS),
   name: z.string().trim().min(1).max(160).optional(),
+  entryIndices: z
+    .array(z.number().int().min(0))
+    .optional()
+    .refine(
+      (ids) => !ids || new Set(ids).size === ids.length,
+      { message: 'Duplicate entry indices' },
+    ),
 });
 
 const setTracksBodySchema = z.strictObject({
@@ -62,11 +76,28 @@ type ImportBody = z.infer<typeof importBodySchema>;
 export interface PlaylistsRouterDeps {
   jobQueue: JobQueue;
   importRateLimiter: RequestHandler;
+  config: { ytDlpBin: string };
 }
 
 export function createPlaylistsRouter(deps: PlaylistsRouterDeps): Router {
-  const { jobQueue, importRateLimiter } = deps;
+  const { jobQueue, importRateLimiter, config } = deps;
   const router = Router();
+
+  router.post(
+    '/import/preview',
+    importRateLimiter,
+    validate({ body: importPreviewBodySchema }),
+    async (req, res) => {
+      const body = req.validated!.body as { url: string };
+      const controller = new AbortController();
+      const preview = await previewPlaylistEntries(
+        config,
+        body.url,
+        controller.signal,
+      );
+      res.status(200).json(preview);
+    },
+  );
 
   router.post(
     '/import',
@@ -78,6 +109,7 @@ export function createPlaylistsRouter(deps: PlaylistsRouterDeps): Router {
         url: body.url,
         preset: body.preset,
         ...(body.name !== undefined ? { name: body.name } : {}),
+        ...(body.entryIndices !== undefined ? { entryIndices: body.entryIndices } : {}),
       });
       res.status(202).json({ jobId });
     },
