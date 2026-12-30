@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { create } from 'zustand';
 
 export interface PlayerTrack {
   id: string;
@@ -10,14 +10,58 @@ export interface PlayerTrack {
   lyrics?: string;
 }
 
+export type RepeatMode = 'off' | 'all' | 'one';
+
 export interface PlayerState {
   track: PlayerTrack | null;
   queue: PlayerTrack[];
+  currentIndex: number;
   isPlaying: boolean;
+  volume: number;
+  muted: boolean;
+  repeat: RepeatMode;
+  shuffle: boolean;
+  currentTime: number;
+  duration: number;
+  buffered: number;
+  error: string | null;
+  /** Monotonic counters used by the audio controller to react to replay/seek commands. */
+  seekNonce: number;
+  playToken: number;
 }
+
+export interface PlayerActions {
+  playNow: (track: PlayerTrack, options?: { queue?: PlayerTrack[] }) => void;
+  enqueue: (track: PlayerTrack) => void;
+  next: (options?: { auto?: boolean }) => void;
+  previous: () => void;
+  play: () => void;
+  pause: () => void;
+  togglePlayback: () => void;
+  stop: () => void;
+  playAt: (index: number) => void;
+  setVolume: (volume: number) => void;
+  setMuted: (muted: boolean) => void;
+  toggleMute: () => void;
+  seek: (time: number) => void;
+  setCurrentTime: (time: number) => void;
+  setDuration: (duration: number) => void;
+  setBuffered: (buffered: number) => void;
+  setError: (error: string | null) => void;
+  toggleRepeat: () => void;
+  setRepeat: (repeat: RepeatMode) => void;
+  toggleShuffle: () => void;
+  reorderQueue: (from: number, to: number) => void;
+  removeFromQueue: (indexOrId: number | string) => void;
+  clearQueue: () => void;
+}
+
+export type PlayerStore = PlayerState & PlayerActions;
 
 export const PLAYER_STORAGE_KEY = 'ugaaswave:player:track';
 export const PLAYER_QUEUE_STORAGE_KEY = 'ugaaswave:player:queue';
+
+const DEFAULT_VOLUME = 0.8;
 
 function parseTrack(value: unknown): PlayerTrack | null {
   if (typeof value !== 'object' || value === null) return null;
@@ -36,9 +80,7 @@ function parseTrack(value: unknown): PlayerTrack | null {
     artist: record.artist,
   };
   if (typeof record.album === 'string' && record.album.trim()) track.album = record.album;
-  if (typeof record.coverUrl === 'string' && record.coverUrl.trim()) {
-    track.coverUrl = record.coverUrl;
-  }
+  if (typeof record.coverUrl === 'string' && record.coverUrl.trim()) track.coverUrl = record.coverUrl;
   if (typeof record.durationSec === 'number' && Number.isFinite(record.durationSec)) {
     track.durationSec = Math.max(0, record.durationSec);
   }
@@ -83,114 +125,485 @@ function withTrack(queue: PlayerTrack[], track: PlayerTrack): PlayerTrack[] {
   return queue.map((item) => (item.id === track.id ? track : item));
 }
 
-function loadInitialState(): PlayerState {
-  const track = readStoredTrack();
-  if (!track) return { track: null, queue: [], isPlaying: true };
-  const storedQueue = readStoredQueue();
+function defaultState(): PlayerState {
   return {
-    track,
-    queue: storedQueue.length > 0 ? withTrack(storedQueue, track) : [track],
-    isPlaying: true,
+    track: null,
+    queue: [],
+    currentIndex: -1,
+    isPlaying: false,
+    volume: DEFAULT_VOLUME,
+    muted: false,
+    repeat: 'off',
+    shuffle: false,
+    currentTime: 0,
+    duration: 0,
+    buffered: 0,
+    error: null,
+    seekNonce: 0,
+    playToken: 0,
   };
 }
 
-const emptyServerState: PlayerState = { track: null, queue: [], isPlaying: false };
-
-let state: PlayerState = loadInitialState();
-const listeners = new Set<() => void>();
-
-function emit(): void {
-  for (const listener of listeners) listener();
+function loadInitialState(): PlayerState {
+  const track = readStoredTrack();
+  if (!track) return defaultState();
+  const storedQueue = readStoredQueue();
+  const queue = storedQueue.length > 0 ? withTrack(storedQueue, track) : [track];
+  return {
+    ...defaultState(),
+    track,
+    queue,
+    currentIndex: queue.findIndex((item) => item.id === track.id),
+    isPlaying: true,
+    duration: track.durationSec ?? 0,
+  };
 }
 
-function writeQueue(queue: PlayerTrack[]): void {
+function persist(track: PlayerTrack | null, queue: PlayerTrack[]): void {
   try {
-    window.localStorage.setItem(PLAYER_QUEUE_STORAGE_KEY, JSON.stringify(queue));
-  } catch {
-    // Playback state still works for this session if storage is unavailable.
-  }
-}
-
-function persist(next: PlayerState): void {
-  try {
-    if (next.track) {
-      window.localStorage.setItem(PLAYER_STORAGE_KEY, JSON.stringify(next.track));
+    if (typeof window === 'undefined') return;
+    if (track) {
+      window.localStorage.setItem(PLAYER_STORAGE_KEY, JSON.stringify(track));
+      window.localStorage.setItem(PLAYER_QUEUE_STORAGE_KEY, JSON.stringify(queue));
     } else {
       window.localStorage.removeItem(PLAYER_STORAGE_KEY);
+      window.localStorage.removeItem(PLAYER_QUEUE_STORAGE_KEY);
     }
   } catch {
-    // Ignore storage failures.
-  }
-  if (next.track) {
-    writeQueue(next.queue);
+    // Playback still works for this session if storage is unavailable.
   }
 }
 
-function setState(next: PlayerState): void {
-  state = next;
-  persist(next);
-  emit();
-}
-
-export function playTrack(track: PlayerTrack, options: { queue?: PlayerTrack[] } = {}): void {
-  const currentQueue = options.queue ? parseQueue(options.queue) : state.queue;
-  setState({
-    track,
-    queue: withTrack(currentQueue, track),
-    isPlaying: true,
-  });
-}
-
-export function stopTrack(): void {
-  state = { track: null, queue: [], isPlaying: false };
+function clearStoredPlayer(): void {
   try {
+    if (typeof window === 'undefined') return;
     window.localStorage.removeItem(PLAYER_STORAGE_KEY);
     window.localStorage.removeItem(PLAYER_QUEUE_STORAGE_KEY);
   } catch {
     // Ignore storage failures when stopping.
   }
-  emit();
 }
 
-export function togglePlayback(): void {
-  if (!state.track) return;
-  state = { ...state, isPlaying: !state.isPlaying };
-  emit();
+function clamp(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) return min;
+  return Math.min(max, Math.max(min, value));
 }
 
-function stepQueue(direction: 1 | -1): void {
-  const { track, queue } = state;
-  if (!track || queue.length < 2) return;
-  const index = queue.findIndex((item) => item.id === track.id);
-  const nextIndex = (index + direction + queue.length) % queue.length;
-  const nextTrack = queue[nextIndex];
-  if (!nextTrack || nextTrack.id === track.id) return;
-  setState({ track: nextTrack, queue, isPlaying: true });
+function currentTrackDuration(state: PlayerState): number {
+  if (state.duration > 0) return state.duration;
+  return state.track?.durationSec ?? 0;
 }
 
-export function playNext(): void {
-  stepQueue(1);
+export const usePlayerStore = create<PlayerStore>()((set, get) => {
+  const resolvedQueue = (options: { queue?: PlayerTrack[] }): PlayerTrack[] => {
+    const existing = get().queue;
+    if (!options.queue) return existing;
+    return parseQueue(options.queue);
+  };
+
+  return {
+    ...loadInitialState(),
+
+    playNow(track, options = {}) {
+      const baseQueue = resolvedQueue(options);
+      const normalizedTrack = parseTrack(track);
+      if (!normalizedTrack) return;
+      const queue = withTrack(baseQueue, normalizedTrack);
+      const index = queue.findIndex((item) => item.id === normalizedTrack.id);
+      const previousTrackId = get().track?.id ?? null;
+      const sameTrack = previousTrackId === normalizedTrack.id;
+      set((state) => ({
+        track: normalizedTrack,
+        queue,
+        currentIndex: index,
+        isPlaying: true,
+        currentTime: 0,
+        duration: normalizedTrack.durationSec ?? 0,
+        buffered: sameTrack ? state.buffered : 0,
+        error: null,
+        seekNonce: state.seekNonce + 1,
+        playToken: state.playToken + 1,
+      }));
+      persist(normalizedTrack, queue);
+    },
+
+    enqueue(track) {
+      const normalizedTrack = parseTrack(track);
+      if (!normalizedTrack) return;
+      const { queue, track: current } = get();
+      const alreadyQueued = queue.some((item) => item.id === normalizedTrack.id);
+      const nextQueue = alreadyQueued
+        ? queue.map((item) => (item.id === normalizedTrack.id ? normalizedTrack : item))
+        : [...queue, normalizedTrack];
+      if (!current) {
+        set({
+          track: normalizedTrack,
+          queue: nextQueue,
+          currentIndex: nextQueue.findIndex((item) => item.id === normalizedTrack.id),
+          isPlaying: false,
+          currentTime: 0,
+          duration: normalizedTrack.durationSec ?? 0,
+          buffered: 0,
+          error: null,
+        });
+        persist(normalizedTrack, nextQueue);
+        return;
+      }
+      set({ queue: nextQueue });
+      persist(current, nextQueue);
+    },
+
+    next(options = {}) {
+      const state = get();
+      const { queue, track, currentIndex, repeat, shuffle } = state;
+      if (!track || queue.length === 0) return;
+
+      if (options.auto && repeat === 'one') {
+        set((previous) => ({
+          isPlaying: true,
+          currentTime: 0,
+          error: null,
+          seekNonce: previous.seekNonce + 1,
+          playToken: previous.playToken + 1,
+        }));
+        return;
+      }
+
+      let nextIndex: number | null = null;
+      if (shuffle && queue.length > 1) {
+        do {
+          nextIndex = Math.floor(Math.random() * queue.length);
+        } while (nextIndex === currentIndex);
+      } else if (currentIndex + 1 < queue.length) {
+        nextIndex = currentIndex + 1;
+      } else if (repeat === 'all') {
+        nextIndex = 0;
+      }
+
+      if (nextIndex === null) {
+        if (options.auto) {
+          set({ isPlaying: false });
+        }
+        return;
+      }
+
+      const nextTrack = queue[nextIndex];
+      if (!nextTrack) return;
+
+      if (nextTrack.id === track.id) {
+        set((previous) => ({
+          track: nextTrack,
+          currentIndex: nextIndex ?? previous.currentIndex,
+          isPlaying: true,
+          currentTime: 0,
+          duration: nextTrack.durationSec ?? 0,
+          buffered: 0,
+          error: null,
+          seekNonce: previous.seekNonce + 1,
+          playToken: previous.playToken + 1,
+        }));
+        return;
+      }
+
+      set((previous) => ({
+        track: nextTrack,
+        currentIndex: nextIndex ?? previous.currentIndex,
+        isPlaying: true,
+        currentTime: 0,
+        duration: nextTrack.durationSec ?? 0,
+        buffered: 0,
+        error: null,
+        seekNonce: previous.seekNonce + 1,
+        playToken: previous.playToken + 1,
+      }));
+      persist(nextTrack, queue);
+    },
+
+    previous() {
+      const state = get();
+      const { queue, track, currentIndex, repeat } = state;
+      if (!track || queue.length === 0) return;
+      if (state.currentTime > 3) {
+        get().seek(0);
+        return;
+      }
+
+      let previousIndex: number | null = null;
+      if (currentIndex > 0) {
+        previousIndex = currentIndex - 1;
+      } else if (repeat === 'all') {
+        previousIndex = queue.length - 1;
+      }
+      if (previousIndex === null) return;
+      const previousTrack = queue[previousIndex];
+      if (!previousTrack) return;
+
+      if (previousTrack.id === track.id) {
+        set((previousState) => ({
+          isPlaying: true,
+          currentTime: 0,
+          buffered: 0,
+          error: null,
+          seekNonce: previousState.seekNonce + 1,
+          playToken: previousState.playToken + 1,
+        }));
+        return;
+      }
+
+      set((previousState) => ({
+        track: previousTrack,
+        currentIndex: previousIndex ?? previousState.currentIndex,
+        isPlaying: true,
+        currentTime: 0,
+        duration: previousTrack.durationSec ?? 0,
+        buffered: 0,
+        error: null,
+        seekNonce: previousState.seekNonce + 1,
+        playToken: previousState.playToken + 1,
+      }));
+      persist(previousTrack, queue);
+    },
+
+    play() {
+      const state = get();
+      if (!state.track) return;
+      const total = currentTrackDuration(state);
+      const atEnd = total > 0 && state.currentTime >= total - 0.05;
+      set((previous) => ({
+        isPlaying: true,
+        error: null,
+        ...(atEnd
+          ? {
+              currentTime: 0,
+              seekNonce: previous.seekNonce + 1,
+              playToken: previous.playToken + 1,
+            }
+          : {}),
+      }));
+    },
+
+    pause() {
+      if (!get().track) return;
+      set({ isPlaying: false });
+    },
+
+    togglePlayback() {
+      const state = get();
+      if (!state.track) return;
+      if (state.isPlaying) state.pause();
+      else state.play();
+    },
+
+    stop() {
+      set({ ...defaultState(), volume: get().volume, muted: get().muted, repeat: get().repeat, shuffle: get().shuffle });
+      clearStoredPlayer();
+    },
+
+    playAt(index) {
+      const { queue, currentIndex } = get();
+      const nextTrack = queue[index];
+      if (!nextTrack) return;
+      const same = index === currentIndex && get().track?.id === nextTrack.id;
+      set((previous) => ({
+        track: nextTrack,
+        currentIndex: index,
+        isPlaying: true,
+        currentTime: 0,
+        duration: nextTrack.durationSec ?? 0,
+        buffered: same ? previous.buffered : 0,
+        error: null,
+        seekNonce: previous.seekNonce + 1,
+        playToken: previous.playToken + 1,
+      }));
+      persist(nextTrack, queue);
+    },
+
+    setVolume(volume) {
+      set({ volume: clamp(volume, 0, 1) });
+    },
+
+    setMuted(muted) {
+      set({ muted });
+    },
+
+    toggleMute() {
+      set((state) => ({ muted: !state.muted }));
+    },
+
+    seek(time) {
+      const state = get();
+      if (!state.track) return;
+      const total = currentTrackDuration(state);
+      const target = total > 0 ? clamp(time, 0, total) : Math.max(0, Number.isFinite(time) ? time : 0);
+      set((previous) => ({
+        currentTime: target,
+        error: null,
+        seekNonce: previous.seekNonce + 1,
+      }));
+    },
+
+    setCurrentTime(time) {
+      if (!Number.isFinite(time) || time < 0) return;
+      const state = get();
+      const total = currentTrackDuration(state);
+      const next = total > 0 ? clamp(time, 0, total) : time;
+      if (Math.abs(state.currentTime - next) < 0.01) return;
+      set({ currentTime: next });
+    },
+
+    setDuration(duration) {
+      if (!Number.isFinite(duration) || duration <= 0) return;
+      if (Math.abs(get().duration - duration) < 0.01) return;
+      set({ duration });
+    },
+
+    setBuffered(buffered) {
+      if (!Number.isFinite(buffered) || buffered < 0) return;
+      const state = get();
+      const total = currentTrackDuration(state);
+      const next = total > 0 ? clamp(buffered, 0, total) : buffered;
+      if (Math.abs(state.buffered - next) < 0.05) return;
+      set({ buffered: next });
+    },
+
+    setError(error) {
+      if (get().error === error) return;
+      set({ error });
+    },
+
+    toggleRepeat() {
+      const order: RepeatMode[] = ['off', 'all', 'one'];
+      const index = order.indexOf(get().repeat);
+      const nextMode = order[(index + 1) % order.length] ?? 'off';
+      set({ repeat: nextMode });
+    },
+
+    setRepeat(repeat) {
+      set({ repeat });
+    },
+
+    toggleShuffle() {
+      set((state) => ({ shuffle: !state.shuffle }));
+    },
+
+    reorderQueue(from, to) {
+      const { queue, track, currentIndex } = get();
+      if (from < 0 || from >= queue.length || to < 0 || to >= queue.length || from === to) {
+        return;
+      }
+      const nextQueue = [...queue];
+      const [moved] = nextQueue.splice(from, 1);
+      if (!moved) return;
+      nextQueue.splice(to, 0, moved);
+      const currentTrackId = track?.id ?? null;
+      const nextIndex = currentTrackId
+        ? nextQueue.findIndex((item) => item.id === currentTrackId)
+        : currentIndex;
+      set({ queue: nextQueue, currentIndex: nextIndex });
+      if (track) persist(track, nextQueue);
+    },
+
+    removeFromQueue(indexOrId) {
+      const { queue, track, currentIndex, isPlaying } = get();
+      const index =
+        typeof indexOrId === 'number'
+          ? indexOrId
+          : queue.findIndex((item) => item.id === indexOrId);
+      if (index < 0 || index >= queue.length) return;
+      const nextQueue = queue.filter((_, entryIndex) => entryIndex !== index);
+      if (nextQueue.length === 0 || !track) {
+        get().stop();
+        return;
+      }
+      if (index < currentIndex) {
+        set({ queue: nextQueue, currentIndex: currentIndex - 1 });
+        persist(track, nextQueue);
+        return;
+      }
+      if (index > currentIndex) {
+        set({ queue: nextQueue });
+        persist(track, nextQueue);
+        return;
+      }
+      const nextIndex = Math.min(index, nextQueue.length - 1);
+      const nextTrack = nextQueue[nextIndex];
+      if (!nextTrack) {
+        get().stop();
+        return;
+      }
+      set((previous) => ({
+        queue: nextQueue,
+        currentIndex: nextIndex,
+        track: nextTrack,
+        isPlaying,
+        currentTime: 0,
+        duration: nextTrack.durationSec ?? 0,
+        buffered: 0,
+        error: null,
+        seekNonce: previous.seekNonce + 1,
+        playToken: isPlaying ? previous.playToken + 1 : previous.playToken,
+      }));
+      persist(nextTrack, nextQueue);
+    },
+
+    clearQueue() {
+      get().stop();
+    },
+  };
+});
+
+/** Resets all playback state and storage, mainly for tests. */
+export function resetPlayerStore(): void {
+  clearStoredPlayer();
+  usePlayerStore.setState(defaultState());
+}
+
+export function playTrack(
+  track: PlayerTrack,
+  options: { queue?: PlayerTrack[] } = {},
+): void {
+  usePlayerStore.getState().playNow(track, options);
+}
+
+export function playNow(
+  track: PlayerTrack,
+  options: { queue?: PlayerTrack[] } = {},
+): void {
+  usePlayerStore.getState().playNow(track, options);
+}
+
+export function enqueue(track: PlayerTrack): void {
+  usePlayerStore.getState().enqueue(track);
+}
+
+export function playNext(options: { auto?: boolean } = {}): void {
+  usePlayerStore.getState().next(options);
+}
+
+export function next(options: { auto?: boolean } = {}): void {
+  usePlayerStore.getState().next(options);
 }
 
 export function playPrevious(): void {
-  stepQueue(-1);
+  usePlayerStore.getState().previous();
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+export function previous(): void {
+  usePlayerStore.getState().previous();
 }
 
-export function usePlayerState(): PlayerState {
-  return useSyncExternalStore(
-    subscribe,
-    () => state,
-    () => emptyServerState,
-  );
+export function stopTrack(): void {
+  usePlayerStore.getState().stop();
+}
+
+export function togglePlayback(): void {
+  usePlayerStore.getState().togglePlayback();
+}
+
+export function usePlayerState(): PlayerStore {
+  return usePlayerStore();
 }
 
 export function usePlayerTrack(): PlayerTrack | null {
-  return usePlayerState().track;
+  return usePlayerStore((state) => state.track);
 }

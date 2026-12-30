@@ -15,6 +15,7 @@ import {
   Spinner,
   WaveMark,
 } from './icons';
+import { AudioController } from './AudioController';
 import { PlayerBar } from './PlayerBar';
 import { SignalOrb } from './SignalOrb';
 
@@ -202,6 +203,7 @@ export default function AppShell() {
         </div>
       </div>
 
+      <AudioController />
       <PlayerBar />
     </div>
   );

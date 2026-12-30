@@ -4,8 +4,9 @@ Self-hosted, single-user web music manager: ingest audio from YouTube with `yt-d
 `FFmpeg`, compress it, store it on local Linux disk and/or MongoDB GridFS, and stream it in
 a persistent web player.
 
-> Status: **Phase 8 complete** (Import & Library UI wired to the real backend). Player
-> audio engine, playlists, and remaining features arrive in later phases — see the plan.
+> Status: **Phase 9 complete** (Import & Library UI wired to the real backend; persistent
+> web player & queue). Playlists and remaining features arrive in later phases — see the
+> plan.
 
 ## Documentation
 
@@ -99,11 +100,20 @@ job over the authenticated SSE stream (`queued → downloading → transcoding �
 completed/failed`) with a link to the new track. The Library page uses TanStack Query
 infinite pagination with debounced search (`q`), storage-state filters, list/grid views,
 cover thumbnails, empty/loading/error states, and cursor **Load more**. Each track row has
-playback preview controls (wired to the existing player bar; real audio arrives in Phase
-9), legal storage actions (Push/Offload for `local_only`, Offload for `synced`, Pull for
+playback preview controls (backed by the Phase 9 audio engine), legal storage actions (Push/Offload for `local_only`, Offload for `synced`, Pull for
 `db_only`) with live job progress, and a confirmation-dialog delete. Job completion and
 failure surface as toasts, and a 401 on either JSON or SSE requests drops cached auth and
 returns to sign-in.
+
+**Persistent player & queue (Phase 9):** the player uses a Zustand store (queue,
+current index, isPlaying, volume, repeat/shuffle) with a hidden `<audio>` controller for
+`/api/v1/tracks/:id/stream`. It supports play/pause/seek/volume, track end → next,
+error handling for 404/401, and no audio leak when switching or stopping tracks. The
+bottom player bar shows the cover, title/artist, a seek bar with buffered + current
+position, transport controls, volume, and a queue button; the queue drawer supports
+reorder, remove, and clear. Keyboard shortcuts: Space (play/pause, ignored while typing),
+arrows (seek ±5s), `M` (mute), and `N`/`P` (next/previous). Media Session metadata and
+action handlers are registered when available.
 
 `GET http://127.0.0.1:4000/api/v1/health` → `{ "status": "ok", "db": "connected" }`.
 If your local MongoDB requires authentication, include credentials in `MONGODB_URI`

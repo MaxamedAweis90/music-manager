@@ -28,7 +28,12 @@ export default defineConfig({
       use: {
         ...devices['Desktop Chrome'],
         ...(systemChrome
-          ? { launchOptions: { executablePath: systemChrome, args: ['--no-sandbox'] } }
+          ? {
+              launchOptions: {
+                executablePath: systemChrome,
+                args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'],
+              },
+            }
           : {}),
       },
     },

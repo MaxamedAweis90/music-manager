@@ -84,6 +84,46 @@
 }
 
 @layer components {
+  .uw-range {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 1.5rem;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .uw-range::-webkit-slider-runnable-track {
+    height: 1.5rem;
+    background: transparent;
+  }
+
+  .uw-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 0.9rem;
+    height: 0.9rem;
+    margin-top: 0.3rem;
+    border: none;
+    border-radius: 999px;
+    background: var(--color-ink);
+    box-shadow: 0 0 10px rgba(255, 92, 130, 0.8);
+  }
+
+  .uw-range::-moz-range-track {
+    height: 1.5rem;
+    background: transparent;
+  }
+
+  .uw-range::-moz-range-thumb {
+    width: 0.9rem;
+    height: 0.9rem;
+    border: none;
+    border-radius: 999px;
+    background: var(--color-ink);
+    box-shadow: 0 0 10px rgba(255, 92, 130, 0.8);
+  }
+
   .uw-glass {
     background: linear-gradient(145deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.018));
     border: 1px solid rgba(255, 255, 255, 0.1);

@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { formatDuration } from '../lib/format';
 import {
-  playNext,
-  playPrevious,
+  next,
+  previous,
   playTrack,
   stopTrack,
   togglePlayback,
@@ -11,6 +11,7 @@ import {
   type PlayerTrack,
 } from '../lib/player';
 import { TrackDisc } from './TrackDisc';
+import { SeekBar } from './SeekBar';
 import {
   CloseIcon,
   DiscIcon,
@@ -153,7 +154,7 @@ function QueuePanel({
 }
 
 export function FullPlayer({ onClose }: { onClose: () => void }) {
-  const { track, queue, isPlaying } = usePlayerState();
+  const { track, queue, isPlaying, currentTime, duration, buffered, seek } = usePlayerState();
   const [panel, setPanel] = useState<PanelTab>('queue');
   const [queueView, setQueueView] = useState<QueueView>('list');
   const [discOnly, setDiscOnly] = useState(false);
@@ -294,21 +295,22 @@ export function FullPlayer({ onClose }: { onClose: () => void }) {
               </div>
 
               <div className="w-full max-w-md">
-                <div className="flex items-center gap-2" aria-hidden="true">
-                  <span className="h-1 flex-1 overflow-hidden rounded-full bg-white/10">
-                    <span
-                      className={cx(
-                        'block h-full w-1/3 rounded-full bg-gradient-to-r from-ember to-rose transition-opacity',
-                        isPlaying ? 'uw-pulse-soft' : 'opacity-40',
-                      )}
-                    />
-                  </span>
+                <SeekBar
+                  currentTime={currentTime}
+                  duration={duration > 0 ? duration : track.durationSec ?? 0}
+                  buffered={buffered}
+                  onSeek={seek}
+                  className="mt-1"
+                />
+                <div className="mt-1 flex items-center justify-between text-[0.68rem] tabular-nums text-muted">
+                  <span>{formatDuration(Math.min(currentTime, duration > 0 ? duration : track.durationSec ?? 0))}</span>
+                  <span>{formatDuration(duration > 0 ? duration : track.durationSec ?? 0)}</span>
                 </div>
 
                 <div className="mt-5 flex items-center justify-center gap-3 sm:gap-4">
                   <button
                     type="button"
-                    onClick={playPrevious}
+                    onClick={previous}
                     disabled={!canSkip}
                     aria-label="Previous track"
                     title="Previous track"
@@ -331,7 +333,7 @@ export function FullPlayer({ onClose }: { onClose: () => void }) {
                   </button>
                   <button
                     type="button"
-                    onClick={playNext}
+                    onClick={() => next()}
                     disabled={!canSkip}
                     aria-label="Next track"
                     title="Next track"

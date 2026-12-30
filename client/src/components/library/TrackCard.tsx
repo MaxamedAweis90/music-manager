@@ -10,10 +10,10 @@ import { useJobStream } from '../../hooks/useJobStream';
 import { cx } from '../../lib/cx';
 import { getErrorMessage, isUnauthenticatedError } from '../../lib/errors';
 import { formatDuration, formatFileSize } from '../../lib/format';
-import { playTrack, type PlayerTrack } from '../../lib/player';
+import { enqueue, playTrack, type PlayerTrack } from '../../lib/player';
 import { availableStorageActions, STORAGE_ACTION_INFO, STORAGE_STATE_INFO } from '../../lib/storage';
 import { ConfirmDialog } from '../ConfirmDialog';
-import { PlayIcon, Spinner, TrashIcon } from '../icons';
+import { PlayIcon, QueueIcon, Spinner, TrashIcon } from '../icons';
 import { useToasts } from '../ToastProvider';
 import { Button } from '../ui';
 import { StorageStateBadge } from './StorageStateBadge';
@@ -240,7 +240,7 @@ export function TrackCard({
             type="button"
             onClick={handlePlay}
             aria-label={`Play ${track.title}`}
-            title="Play (preview controls — audio engine arrives in Phase 9)"
+            title="Play"
             className="absolute right-3 bottom-3 inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-[linear-gradient(135deg,#ff6b8c,#d91e45_58%,#7c0b24)] text-white shadow-[0_12px_30px_-8px_rgba(255,61,105,0.8),inset_0_1px_0_rgba(255,255,255,0.35)] transition-[filter,transform] hover:scale-105 hover:brightness-110"
           >
             <PlayIcon className="h-4 w-4" />
@@ -307,10 +307,19 @@ export function TrackCard({
           type="button"
           onClick={handlePlay}
           aria-label={`Play ${track.title}`}
-          title="Play (preview controls — audio engine arrives in Phase 9)"
+          title="Play"
           className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/18 bg-[linear-gradient(135deg,#ff6b8c,#d91e45_58%,#7c0b24)] text-white shadow-[0_12px_28px_-10px_rgba(255,61,105,0.75),inset_0_1px_0_rgba(255,255,255,0.35)] transition-[filter,transform] hover:scale-105 hover:brightness-110"
         >
           <PlayIcon className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => enqueue(toPlayerTrack(track))}
+          aria-label={`Add ${track.title} to queue`}
+          title="Add to queue"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/18 bg-[linear-gradient(135deg,#ff6b8c,#d91e45_58%,#7c0b24)] text-white shadow-[0_12px_28px_-10px_rgba(255,61,105,0.75),inset_0_1px_0_rgba(255,255,255,0.35)] transition-[filter,transform] hover:scale-105 hover:brightness-110"
+        >
+          <QueueIcon className="h-4 w-4" />
         </button>
       </div>
 
