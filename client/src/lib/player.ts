@@ -28,6 +28,9 @@ export interface PlayerState {
   /** Monotonic counters used by the audio controller to react to replay/seek commands. */
   seekNonce: number;
   playToken: number;
+  /** Mini player state */
+  isMini: boolean;
+  miniPosition: { x: number; y: number } | null;
 }
 
 export interface PlayerActions {
@@ -54,6 +57,10 @@ export interface PlayerActions {
   reorderQueue: (from: number, to: number) => void;
   removeFromQueue: (indexOrId: number | string) => void;
   clearQueue: () => void;
+  /** Mini player actions */
+  setMini: (isMini: boolean) => void;
+  toggleMini: () => void;
+  setMiniPosition: (position: { x: number; y: number } | null) => void;
 }
 
 export type PlayerStore = PlayerState & PlayerActions;
@@ -141,6 +148,8 @@ function defaultState(): PlayerState {
     error: null,
     seekNonce: 0,
     playToken: 0,
+    isMini: false,
+    miniPosition: null,
   };
 }
 
@@ -548,6 +557,43 @@ export const usePlayerStore = create<PlayerStore>()((set, get) => {
 
     clearQueue() {
       get().stop();
+    },
+
+    setMini(isMini) {
+      set({ isMini });
+      try {
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem('ugaaswave:player:mini', JSON.stringify({ isMini }));
+        }
+      } catch {
+        // Ignore localStorage errors
+      }
+    },
+
+    toggleMini() {
+      const next = !get().isMini;
+      set({ isMini: next });
+      try {
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem('ugaaswave:player:mini', JSON.stringify({ isMini: next }));
+        }
+      } catch {
+        // Ignore localStorage errors
+      }
+    },
+
+    setMiniPosition(position) {
+      set({ miniPosition: position });
+      try {
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem('ugaaswave:player:mini', JSON.stringify({
+            isMini: get().isMini,
+            position,
+          }));
+        }
+      } catch {
+        // Ignore localStorage errors
+      }
     },
   };
 });

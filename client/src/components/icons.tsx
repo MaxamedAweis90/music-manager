@@ -268,3 +268,42 @@ export function Spinner({ className = 'h-4 w-4' }: { className?: string }) {
     </svg>
   );
 }
+
+export function MinimizeIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M16 3h5v5" />
+      <path d="M8 21H3v-5" />
+      <path d="M3 16h5" />
+      <path d="M21 8v5" />
+    </IconBase>
+  );
+}
+
+export function PreviousIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M7 6v12" />
+      <path d="M18 6.5v11L9.5 12 18 6.5Z" fill="currentColor" stroke="none" />
+    </IconBase>
+  );
+}
+
+export function VolumeHighIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M4.5 9.8h3l4-3.3v11l-4-3.3h-3V9.8Z" />
+      <path d="M15 9.2a4 4 0 0 1 0 5.6M17.6 6.6a7.6 7.6 0 0 1 0 10.8" />
+    </IconBase>
+  );
+}
+
+export function VolumeMuteIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M4.5 9.8h3l4-3.3v11l-4-3.3h-3V9.8Z" />
+      <path d="M15 9.2a4 4 0 0 1 0 5.6M17.6 6.6a7.6 7.6 0 0 1 0 10.8" />
+      <path d="M6 6l12 12" strokeWidth="2" />
+    </IconBase>
+  );
+}

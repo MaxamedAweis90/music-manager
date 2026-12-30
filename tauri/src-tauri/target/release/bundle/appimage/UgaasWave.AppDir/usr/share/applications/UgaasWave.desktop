@@ -1,0 +1,8 @@
+[Desktop Entry]
+Categories=
+Exec=ugaaswave-tauri
+StartupWMClass=ugaaswave-tauri
+Icon=ugaaswave-tauri
+Name=UgaasWave
+Terminal=false
+Type=Application

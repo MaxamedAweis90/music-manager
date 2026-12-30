@@ -276,6 +276,10 @@
   animation: uw-spin 26s linear infinite;
 }
 
+.animate-spin-slow {
+  animation: uw-spin 26s linear infinite;
+}
+
 .uw-drift {
   animation: uw-drift 18s ease-in-out infinite;
 }

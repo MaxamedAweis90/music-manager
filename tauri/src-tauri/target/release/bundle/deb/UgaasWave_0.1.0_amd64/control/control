@@ -1,0 +1,9 @@
+Package: ugaas-wave
+Version: 0.1.0
+Architecture: amd64
+Installed-Size: 24492
+Maintainer: ugaaswave
+Priority: optional
+Depends: libwebkit2gtk-4.1-0, libayatana-appindicator3-1, librsvg2-common, libayatana-appindicator3-1, libwebkit2gtk-4.1-0, libgtk-3-0
+Description: (none)
+ (none)

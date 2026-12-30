@@ -16,7 +16,7 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
-    "types": ["vite/client", "node"]
+    "types": ["vite/client", "node", "react", "react-dom"]
   },
   "include": ["src", "tests", "e2e", "vite.config.ts", "playwright.config.ts"]
 }

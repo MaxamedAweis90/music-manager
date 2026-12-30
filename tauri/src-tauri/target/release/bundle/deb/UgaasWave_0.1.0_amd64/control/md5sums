@@ -1,0 +1,7 @@
+2de1c15fecc51da9173a80c9b06cbf52  usr/share/applications/UgaasWave.desktop
+8a5eb17ec3b4cbe879950882eaa1e94f  usr/share/icons/hicolor/512x512@2/apps/ugaaswave-tauri.png
+baaa2d28c9073794987ff3c783d4eb26  usr/share/icons/hicolor/128x128/apps/ugaaswave-tauri.png
+433bc49b6bc08a92748309b614cc1754  usr/share/icons/hicolor/32x32/apps/ugaaswave-tauri.png
+955413ac4ae1200461f9bc95c3acf5d3  usr/share/icons/hicolor/512x512/apps/ugaaswave-tauri.png
+8c86ed40a67155ac230772d470b0d29d  usr/lib/UgaasWave/gstreamer-1.0/libgsttauriasset.so
+f5b44993564f79575d18bc0951eab918  usr/bin/ugaaswave-tauri

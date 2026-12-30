@@ -10,6 +10,7 @@ import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ImportPage from './pages/ImportPage';
 import LibraryPage from './pages/LibraryPage';
 import LoginPage from './pages/LoginPage';
+import MiniPlayerPage from './pages/MiniPlayerPage';
 import NotFoundPage from './pages/NotFoundPage';
 import PlaylistsPage from './pages/PlaylistsPage';
 import SettingsPage from './pages/SettingsPage';
@@ -31,6 +32,7 @@ export function AppRoutes() {
         <Route path="/" element={<Navigate to="/library" replace />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/mini" element={<MiniPlayerPage />} />
 
         <Route element={<ProtectedRoute />}>
           <Route element={<AppShell />}>

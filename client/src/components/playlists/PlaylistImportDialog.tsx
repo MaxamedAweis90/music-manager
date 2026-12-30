@@ -348,7 +348,7 @@ export function PlaylistImportDialog({
 
               <ul
                 aria-label="Playlist entries"
-                className="max-h-96 space-y-1.5 overflow-y-auto pr-1"
+                className="max-h-72 space-y-1.5 overflow-y-auto pr-1"
               >
                 {preview.entries.map((entry) => {
                   const videoId = entry.sourceId ?? extractYouTubeVideoId(entry.url ?? '');
@@ -404,14 +404,6 @@ export function PlaylistImportDialog({
                 <span className="text-xs font-semibold text-muted">
                   {selectedCount} of {preview.entries.length} selected
                 </span>
-                <Button
-                  variant="secondary"
-                  onClick={doSubmit}
-                  disabled={!hasSelection || locked}
-                  pending={importMutation.isPending}
-                >
-                  Import selected ({selectedCount})
-                </Button>
               </div>
             </section>
           ) : null}
@@ -542,7 +534,7 @@ export function PlaylistImportDialog({
                   Try again
                 </Button>
               </>
-            ) : (
+            ) : preview ? (
               <>
                 <Button variant="ghost" onClick={handleClose} disabled={busy}>
                   Cancel
@@ -551,6 +543,19 @@ export function PlaylistImportDialog({
                   type="submit"
                   pending={busy}
                   disabled={locked || !hasSelection}
+                >
+                  Import selected ({selectedCount})
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="ghost" onClick={handleClose} disabled={busy}>
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  pending={busy}
+                  disabled={locked}
                 >
                   Start import
                 </Button>

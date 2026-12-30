@@ -55,6 +55,8 @@ export function formatDuration(totalSeconds: number): string {
   return `${minutes}:${String(remainder).padStart(2, '0')}`;
 }
 
+export const formatTime = formatDuration;
+
 export function formatFileSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
   const units = ['B', 'KB', 'MB', 'GB'];
