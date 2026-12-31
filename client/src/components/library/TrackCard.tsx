@@ -15,7 +15,8 @@ import { enqueue, playTrack, type PlayerTrack } from '../../lib/player';
 import { availableStorageActions, STORAGE_ACTION_INFO } from '../../lib/storage';
 import { CategoryPicker } from '../categories/CategoryPicker';
 import { ConfirmDialog } from '../ConfirmDialog';
-import { MoreIcon, PlayIcon, Spinner } from '../icons';
+import { MoreIcon, PlayIcon } from '../icons';
+import { Skeleton } from '../Skeleton';
 import { useToasts } from '../ToastProvider';
 import { StorageStateBadge } from './StorageStateBadge';
 import { TrackCover } from './TrackCover';
@@ -273,7 +274,9 @@ export function TrackCard({
                   void handleStorageAction(action);
                 }}
               >
-                {requestingAction === action ? <Spinner className="h-3.5 w-3.5" /> : null}
+                {requestingAction === action ? (
+                  <Skeleton className="h-3 w-3 shrink-0 rounded-full" />
+                ) : null}
                 {info.label}
               </button>
             );
@@ -326,7 +329,7 @@ export function TrackCard({
         role="status"
         className="mt-1 inline-flex items-center gap-1.5 text-[0.68rem] font-medium text-ember"
       >
-        <Spinner className="h-3 w-3" />
+        <Skeleton className="h-2.5 w-2.5 shrink-0 rounded-full" />
         {STORAGE_ACTION_INFO[activeAction].busyLabel} {job.progress}%
       </span>
     ) : null;

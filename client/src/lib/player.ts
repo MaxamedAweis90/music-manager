@@ -11,10 +11,17 @@ export interface PlayerTrack {
 }
 
 export type RepeatMode = 'off' | 'all' | 'one';
+export type QueueKind = 'tracks' | 'playlist';
+
+export interface PlayNowOptions {
+  queue?: PlayerTrack[];
+  queueKind?: QueueKind;
+}
 
 export interface PlayerState {
   track: PlayerTrack | null;
   queue: PlayerTrack[];
+  queueKind: QueueKind;
   currentIndex: number;
   isPlaying: boolean;
   volume: number;
@@ -34,7 +41,7 @@ export interface PlayerState {
 }
 
 export interface PlayerActions {
-  playNow: (track: PlayerTrack, options?: { queue?: PlayerTrack[] }) => void;
+  playNow: (track: PlayerTrack, options?: PlayNowOptions) => void;
   enqueue: (track: PlayerTrack) => void;
   next: (options?: { auto?: boolean }) => void;
   previous: () => void;
@@ -51,6 +58,8 @@ export interface PlayerActions {
   setDuration: (duration: number) => void;
   setBuffered: (buffered: number) => void;
   setError: (error: string | null) => void;
+  toggleRepeatOne: () => void;
+  togglePlaylistLoop: () => void;
   toggleRepeat: () => void;
   setRepeat: (repeat: RepeatMode) => void;
   toggleShuffle: () => void;
@@ -67,6 +76,7 @@ export type PlayerStore = PlayerState & PlayerActions;
 
 export const PLAYER_STORAGE_KEY = 'ugaaswave:player:track';
 export const PLAYER_QUEUE_STORAGE_KEY = 'ugaaswave:player:queue';
+export const PLAYER_QUEUE_KIND_STORAGE_KEY = 'ugaaswave:player:queueKind';
 
 const DEFAULT_VOLUME = 0.8;
 
@@ -127,6 +137,10 @@ function readStoredQueue(): PlayerTrack[] {
   return parseQueue(readStorage(PLAYER_QUEUE_STORAGE_KEY));
 }
 
+function readStoredQueueKind(): QueueKind {
+  return readStorage(PLAYER_QUEUE_KIND_STORAGE_KEY) === 'playlist' ? 'playlist' : 'tracks';
+}
+
 function withTrack(queue: PlayerTrack[], track: PlayerTrack): PlayerTrack[] {
   if (!queue.some((item) => item.id === track.id)) return [track, ...queue];
   return queue.map((item) => (item.id === track.id ? track : item));
@@ -136,6 +150,7 @@ function defaultState(): PlayerState {
   return {
     track: null,
     queue: [],
+    queueKind: 'tracks',
     currentIndex: -1,
     isPlaying: false,
     volume: DEFAULT_VOLUME,
@@ -162,21 +177,30 @@ function loadInitialState(): PlayerState {
     ...defaultState(),
     track,
     queue,
+    queueKind: readStoredQueueKind(),
     currentIndex: queue.findIndex((item) => item.id === track.id),
     isPlaying: true,
     duration: track.durationSec ?? 0,
   };
 }
 
-function persist(track: PlayerTrack | null, queue: PlayerTrack[]): void {
+function persist(
+  track: PlayerTrack | null,
+  queue: PlayerTrack[],
+  queueKind?: QueueKind,
+): void {
   try {
     if (typeof window === 'undefined') return;
     if (track) {
       window.localStorage.setItem(PLAYER_STORAGE_KEY, JSON.stringify(track));
       window.localStorage.setItem(PLAYER_QUEUE_STORAGE_KEY, JSON.stringify(queue));
+      if (queueKind) {
+        window.localStorage.setItem(PLAYER_QUEUE_KIND_STORAGE_KEY, queueKind);
+      }
     } else {
       window.localStorage.removeItem(PLAYER_STORAGE_KEY);
       window.localStorage.removeItem(PLAYER_QUEUE_STORAGE_KEY);
+      window.localStorage.removeItem(PLAYER_QUEUE_KIND_STORAGE_KEY);
     }
   } catch {
     // Playback still works for this session if storage is unavailable.
@@ -188,6 +212,7 @@ function clearStoredPlayer(): void {
     if (typeof window === 'undefined') return;
     window.localStorage.removeItem(PLAYER_STORAGE_KEY);
     window.localStorage.removeItem(PLAYER_QUEUE_STORAGE_KEY);
+    window.localStorage.removeItem(PLAYER_QUEUE_KIND_STORAGE_KEY);
   } catch {
     // Ignore storage failures when stopping.
   }
@@ -204,36 +229,50 @@ function currentTrackDuration(state: PlayerState): number {
 }
 
 export const usePlayerStore = create<PlayerStore>()((set, get) => {
-  const resolvedQueue = (options: { queue?: PlayerTrack[] }): PlayerTrack[] => {
-    const existing = get().queue;
-    if (!options.queue) return existing;
-    return parseQueue(options.queue);
+  const resolvedQueue = (
+    options: PlayNowOptions,
+  ): { queue: PlayerTrack[]; queueKind: QueueKind } => {
+    const existing = get();
+    if (!options.queue) {
+      return {
+        queue: existing.queue,
+        queueKind: options.queueKind ?? existing.queueKind,
+      };
+    }
+    return {
+      queue: parseQueue(options.queue),
+      queueKind: options.queueKind ?? 'tracks',
+    };
   };
 
   return {
     ...loadInitialState(),
 
     playNow(track, options = {}) {
-      const baseQueue = resolvedQueue(options);
+      const { queue: baseQueue, queueKind } = resolvedQueue(options);
       const normalizedTrack = parseTrack(track);
       if (!normalizedTrack) return;
       const queue = withTrack(baseQueue, normalizedTrack);
       const index = queue.findIndex((item) => item.id === normalizedTrack.id);
       const previousTrackId = get().track?.id ?? null;
       const sameTrack = previousTrackId === normalizedTrack.id;
+      const playlistQueue = queueKind === 'playlist';
       set((state) => ({
         track: normalizedTrack,
         queue,
+        queueKind,
         currentIndex: index,
         isPlaying: true,
         currentTime: 0,
         duration: normalizedTrack.durationSec ?? 0,
         buffered: sameTrack ? state.buffered : 0,
+        repeat: playlistQueue || state.repeat !== 'all' ? state.repeat : 'off',
+        shuffle: playlistQueue ? state.shuffle : false,
         error: null,
         seekNonce: state.seekNonce + 1,
         playToken: state.playToken + 1,
       }));
-      persist(normalizedTrack, queue);
+      persist(normalizedTrack, queue, queueKind);
     },
 
     enqueue(track) {
@@ -264,8 +303,9 @@ export const usePlayerStore = create<PlayerStore>()((set, get) => {
 
     next(options = {}) {
       const state = get();
-      const { queue, track, currentIndex, repeat, shuffle } = state;
+      const { queue, track, currentIndex, repeat, shuffle, queueKind } = state;
       if (!track || queue.length === 0) return;
+      const playlistQueue = queueKind === 'playlist';
 
       if (options.auto && repeat === 'one') {
         set((previous) => ({
@@ -279,13 +319,13 @@ export const usePlayerStore = create<PlayerStore>()((set, get) => {
       }
 
       let nextIndex: number | null = null;
-      if (shuffle && queue.length > 1) {
+      if (playlistQueue && shuffle && queue.length > 1) {
         do {
           nextIndex = Math.floor(Math.random() * queue.length);
         } while (nextIndex === currentIndex);
       } else if (currentIndex + 1 < queue.length) {
         nextIndex = currentIndex + 1;
-      } else if (repeat === 'all') {
+      } else if (playlistQueue && repeat === 'all') {
         nextIndex = 0;
       }
 
@@ -330,7 +370,7 @@ export const usePlayerStore = create<PlayerStore>()((set, get) => {
 
     previous() {
       const state = get();
-      const { queue, track, currentIndex, repeat } = state;
+      const { queue, track, currentIndex, repeat, queueKind } = state;
       if (!track || queue.length === 0) return;
       if (state.currentTime > 3) {
         get().seek(0);
@@ -340,7 +380,7 @@ export const usePlayerStore = create<PlayerStore>()((set, get) => {
       let previousIndex: number | null = null;
       if (currentIndex > 0) {
         previousIndex = currentIndex - 1;
-      } else if (repeat === 'all') {
+      } else if (queueKind === 'playlist' && repeat === 'all') {
         previousIndex = queue.length - 1;
       }
       if (previousIndex === null) return;
@@ -480,18 +520,34 @@ export const usePlayerStore = create<PlayerStore>()((set, get) => {
       set({ error });
     },
 
+    toggleRepeatOne() {
+      set((state) => ({ repeat: state.repeat === 'one' ? 'off' : 'one' }));
+    },
+
+    togglePlaylistLoop() {
+      if (get().queueKind !== 'playlist') return;
+      set((state) => ({ repeat: state.repeat === 'all' ? 'off' : 'all' }));
+    },
+
     toggleRepeat() {
+      const state = get();
+      if (state.queueKind !== 'playlist') {
+        set({ repeat: state.repeat === 'one' ? 'off' : 'one' });
+        return;
+      }
       const order: RepeatMode[] = ['off', 'all', 'one'];
-      const index = order.indexOf(get().repeat);
+      const index = order.indexOf(state.repeat);
       const nextMode = order[(index + 1) % order.length] ?? 'off';
       set({ repeat: nextMode });
     },
 
     setRepeat(repeat) {
+      if (repeat === 'all' && get().queueKind !== 'playlist') return;
       set({ repeat });
     },
 
     toggleShuffle() {
+      if (get().queueKind !== 'playlist') return;
       set((state) => ({ shuffle: !state.shuffle }));
     },
 
@@ -606,14 +662,14 @@ export function resetPlayerStore(): void {
 
 export function playTrack(
   track: PlayerTrack,
-  options: { queue?: PlayerTrack[] } = {},
+  options: PlayNowOptions = {},
 ): void {
   usePlayerStore.getState().playNow(track, options);
 }
 
 export function playNow(
   track: PlayerTrack,
-  options: { queue?: PlayerTrack[] } = {},
+  options: PlayNowOptions = {},
 ): void {
   usePlayerStore.getState().playNow(track, options);
 }

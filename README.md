@@ -111,14 +111,17 @@ failure surface as toasts, and a 401 on either JSON or SSE requests drops cached
 returns to sign-in.
 
 **Persistent player & queue (Phase 9):** the player uses a Zustand store (queue,
-current index, isPlaying, volume, repeat/shuffle) with a hidden `<audio>` controller for
-`/api/v1/tracks/:id/stream`. It supports play/pause/seek/volume, track end → next,
-error handling for 404/401, and no audio leak when switching or stopping tracks. The
-bottom player bar shows the cover, title/artist, a seek bar with buffered + current
-position, transport controls, volume, and a queue button; the queue drawer supports
-reorder, remove, and clear. Keyboard shortcuts: Space (play/pause, ignored while typing),
-arrows (seek ±5s), `M` (mute), and `N`/`P` (next/previous). Media Session metadata and
-action handlers are registered when available.
+queue source, current index, isPlaying, volume, repeat/shuffle) with a hidden `<audio>`
+controller for `/api/v1/tracks/:id/stream`. It supports play/pause/seek/volume, track end →
+next, error handling for 404/401, and no audio leak when switching or stopping tracks.
+Repeat-one (“only play this track”) works for any track or playlist queue; loop-playlist
+and random-play are available only for playlist queues. The bottom player bar shows the
+cover, title/artist, a seek bar with buffered + current position, transport controls,
+volume, and a queue button; the expanded player adds repeat-one, playlist-only loop/random
+controls, and a volume slider with mute. The queue drawer supports reorder, remove, and
+clear. Keyboard shortcuts: Space (play/pause, ignored while typing), arrows (seek ±5s),
+`M` (mute), and `N`/`P` (next/previous). Media Session metadata and action handlers are
+registered when available.
 
 **Categories, playlists & smart filters (Phase 10):** the Library page adds category
 filter chips and a category manager (create with color, rename, delete — deleting a

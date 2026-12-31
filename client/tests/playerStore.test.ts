@@ -59,11 +59,9 @@ describe('player store', () => {
     expect(usePlayerStore.getState().isPlaying).toBe(false);
   });
 
-  it('repeat one restarts the current track on auto-advance', () => {
-    playNow(TRACK_A, { queue: [TRACK_A] });
-    const repeatStore = usePlayerStore.getState();
-    repeatStore.toggleRepeat();
-    repeatStore.toggleRepeat();
+  it('repeat one restarts the current track on auto-advance for any queue', () => {
+    playNow(TRACK_A, { queue: [TRACK_A, TRACK_B] });
+    usePlayerStore.getState().toggleRepeatOne();
     next({ auto: true });
     const state = usePlayerStore.getState();
     expect(state.repeat).toBe('one');
@@ -72,14 +70,21 @@ describe('player store', () => {
     expect(state.currentTime).toBe(0);
   });
 
-  it('repeat wraps around and shuffle picks a different track', () => {
-    playNow(TRACK_A, { queue: [TRACK_A, TRACK_B, TRACK_C] });
+  it('repeat one also restarts the current track in a playlist queue', () => {
+    playNow(TRACK_A, { queue: [TRACK_A, TRACK_B], queueKind: 'playlist' });
+    usePlayerStore.getState().toggleRepeatOne();
+    next({ auto: true });
+    expect(usePlayerStore.getState().repeat).toBe('one');
+    expect(usePlayerStore.getState().track?.id).toBe('a');
+  });
+
+  it('playlist loop wraps around and random play picks a different track', () => {
+    playNow(TRACK_A, { queue: [TRACK_A, TRACK_B, TRACK_C], queueKind: 'playlist' });
     next();
     next();
     next();
     expect(usePlayerStore.getState().track?.id).toBe('c');
-    const repeatStore = usePlayerStore.getState();
-    repeatStore.toggleRepeat();
+    usePlayerStore.getState().togglePlaylistLoop();
     next();
     expect(usePlayerStore.getState().track?.id).toBe('a');
 
@@ -87,6 +92,35 @@ describe('player store', () => {
     usePlayerStore.getState().toggleShuffle();
     next();
     expect(usePlayerStore.getState().track?.id).toBe('c');
+  });
+
+  it('limits playlist loop and random play to playlist queues', () => {
+    playNow(TRACK_C, { queue: [TRACK_A, TRACK_B, TRACK_C] });
+    expect(usePlayerStore.getState().queueKind).toBe('tracks');
+    usePlayerStore.getState().togglePlaylistLoop();
+    usePlayerStore.getState().toggleShuffle();
+    usePlayerStore.getState().setRepeat('all');
+    expect(usePlayerStore.getState().repeat).toBe('off');
+    expect(usePlayerStore.getState().shuffle).toBe(false);
+    next();
+    expect(usePlayerStore.getState().track?.id).toBe('c');
+  });
+
+  it('clears playlist-only modes when switching to a non-playlist queue, but keeps repeat one', () => {
+    playNow(TRACK_A, { queue: [TRACK_A, TRACK_B], queueKind: 'playlist' });
+    usePlayerStore.getState().togglePlaylistLoop();
+    usePlayerStore.getState().toggleShuffle();
+    expect(usePlayerStore.getState().repeat).toBe('all');
+    expect(usePlayerStore.getState().shuffle).toBe(true);
+
+    playNow(TRACK_A, { queue: [TRACK_A, TRACK_B] });
+    expect(usePlayerStore.getState().queueKind).toBe('tracks');
+    expect(usePlayerStore.getState().repeat).toBe('off');
+    expect(usePlayerStore.getState().shuffle).toBe(false);
+
+    usePlayerStore.getState().toggleRepeatOne();
+    playNow(TRACK_B, { queue: [TRACK_A, TRACK_B] });
+    expect(usePlayerStore.getState().repeat).toBe('one');
   });
 
   it('supports seek, volume, mute and seek clamping', () => {
@@ -125,5 +159,6 @@ describe('player store', () => {
     expect(state.track).toBeNull();
     expect(state.queue).toEqual([]);
     expect(window.localStorage.getItem('ugaaswave:player:track')).toBeNull();
+    expect(window.localStorage.getItem('ugaaswave:player:queueKind')).toBeNull();
   });
 });

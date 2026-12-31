@@ -3,7 +3,8 @@ import { useMeQuery } from '../api/auth';
 import { isUnauthenticatedError } from '../lib/errors';
 import { getErrorMessage } from '../lib/errors';
 import { CosmicBackdrop } from './CosmicBackdrop';
-import { Spinner, WaveMark } from './icons';
+import { WaveMark } from './icons';
+import { Skeleton } from './Skeleton';
 import { Alert, Button } from './ui';
 
 export function FullPageLoading({ label = 'Loading…' }: { label?: string }) {
@@ -14,12 +15,16 @@ export function FullPageLoading({ label = 'Loading…' }: { label?: string }) {
       aria-live="polite"
     >
       <CosmicBackdrop />
-      <div className="uw-glass relative z-10 flex flex-col items-center gap-4 rounded-[2rem] px-8 py-7 text-center">
-        <WaveMark className="h-12 w-12 drop-shadow-[0_0_24px_rgba(255,92,130,0.5)]" />
-        <p className="flex items-center gap-2 text-sm text-rose-soft/80">
-          <Spinner className="h-4 w-4" />
-          {label}
-        </p>
+      <span className="sr-only">{label}</span>
+      <div
+        aria-hidden="true"
+        className="uw-glass relative z-10 flex flex-col items-center gap-4 rounded-[2rem] px-8 py-7"
+      >
+        <Skeleton className="h-12 w-12 rounded-2xl" />
+        <div className="space-y-2">
+          <Skeleton className="mx-auto h-3 w-36 rounded-full" />
+          <Skeleton className="mx-auto h-2.5 w-24 rounded-full" />
+        </div>
       </div>
     </div>
   );

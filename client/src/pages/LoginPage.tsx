@@ -4,7 +4,7 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/http';
 import { authApi, authKeys, useMeQuery } from '../api/auth';
 import { AuthHeading, AuthLayout } from '../components/AuthLayout';
-import { Spinner } from '../components/icons';
+import { Skeleton } from '../components/Skeleton';
 import { Alert, Button, FormField, inputClass } from '../components/ui';
 import { cx } from '../lib/cx';
 import { getAuthNotice, setAuthNotice } from '../lib/authNotice';
@@ -96,9 +96,25 @@ export default function LoginPage() {
   if (meQuery.isPending && step.kind === 'credentials') {
     return (
       <AuthLayout>
-        <div className="flex items-center gap-3 text-sm text-muted" role="status">
-          <Spinner className="h-4 w-4" />
-          Checking your session…
+        <div role="status" aria-label="Checking your session">
+          <span className="sr-only">Checking your session…</span>
+          <div aria-hidden="true" className="space-y-7">
+            <div className="space-y-3">
+              <Skeleton className="h-8 w-36 rounded-full" />
+              <Skeleton className="h-3 w-64 max-w-full rounded-full" />
+            </div>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Skeleton className="h-3 w-24 rounded-full" />
+                <Skeleton className="h-12 w-full rounded-2xl" />
+              </div>
+              <div className="space-y-2">
+                <Skeleton className="h-3 w-20 rounded-full" />
+                <Skeleton className="h-12 w-full rounded-2xl" />
+              </div>
+              <Skeleton className="h-12 w-full rounded-full" />
+            </div>
+          </div>
         </div>
       </AuthLayout>
     );

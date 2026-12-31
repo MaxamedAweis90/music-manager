@@ -23,6 +23,7 @@ import {
 } from '../../lib/youtube';
 import { getErrorMessage, isUnauthenticatedError } from '../../lib/errors';
 import { Spinner } from '../icons';
+import { Skeleton } from '../Skeleton';
 import { useToasts } from '../ToastProvider';
 import { Alert, Button, FormField, inputClass } from '../ui';
 
@@ -338,6 +339,31 @@ export function PlaylistImportDialog({
             </div>
           ) : null}
 
+          {previewLoading ? (
+            <section
+              role="status"
+              aria-label="Loading playlist entries"
+              className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4"
+            >
+              <span className="sr-only">Loading playlist entries…</span>
+              <div aria-hidden="true" className="space-y-1.5">
+                {[0, 1, 2, 3].map((index) => (
+                  <div
+                    key={index}
+                    className="flex items-center gap-2.5 rounded-xl border border-white/8 bg-white/[0.025] p-3"
+                  >
+                    <Skeleton className="h-4 w-4 shrink-0 rounded" />
+                    <Skeleton className="h-12 w-12 shrink-0 rounded-xl" />
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <Skeleton className="h-3.5 w-3/5 rounded-full" />
+                      <Skeleton className="h-2.5 w-2/5 rounded-full" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
           {preview && !jobId ? (
             <section
               aria-label="Playlist entries"
@@ -480,9 +506,17 @@ export function PlaylistImportDialog({
                 <Alert tone="error">Playlist import failed: {failureMessage}</Alert>
               ) : null}
               {resultLoading ? (
-                <p role="status" className="text-xs text-muted">
-                  Loading playlist import report…
-                </p>
+                <div
+                  role="status"
+                  aria-label="Loading playlist import report"
+                  className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-3"
+                >
+                  <span className="sr-only">Loading playlist import report…</span>
+                  <div aria-hidden="true" className="space-y-2">
+                    <Skeleton className="h-3.5 w-2/5 rounded-full" />
+                    <Skeleton className="h-2.5 w-3/5 rounded-full" />
+                  </div>
+                </div>
               ) : null}
               {resultError ? <Alert tone="error">{resultError}</Alert> : null}
               {completed && result ? (

@@ -12,6 +12,7 @@ import {
   ChevronUpIcon,
   MusicIcon,
 } from '../components/icons';
+import { TrackListSkeleton } from '../components/Skeleton';
 import { useToasts } from '../components/ToastProvider';
 import { Alert, Button, FormField, inputClass, PageHeader } from '../components/ui';
 import { useJobStream } from '../hooks/useJobStream';
@@ -800,15 +801,16 @@ export default function ImportPage() {
                   onChange={handleQueryChange}
                   className={cx(inputClass, 'pl-12')}
                 />
-                {query.length >= 2 && isSearching && (
-                  <div className="absolute inset-y-0 right-4 flex items-center pr-4 pointer-events-none">
-                    <Spinner className="h-5 w-5 text-ember" />
-                  </div>
-                )}
               </div>
             </FormField>
 
-            {debouncedQuery.length >= 2 && searchResults && searchResults.entries.length > 0 ? (
+            {debouncedQuery.length >= 2 && isSearching ? (
+              <TrackListSkeleton
+                count={3}
+                label="Loading search results"
+                showAction
+              />
+            ) : debouncedQuery.length >= 2 && searchResults && searchResults.entries.length > 0 ? (
               <div
                 className="space-y-3"
                 role="region"

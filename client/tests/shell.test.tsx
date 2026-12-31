@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../src/App';
@@ -132,6 +132,17 @@ describe('app shell', () => {
     expect(screen.queryByRole('contentinfo', { name: 'Player' })).not.toBeInTheDocument();
     expect(within(dialog).getByRole('heading', { name: 'Midnight Signal' })).toBeInTheDocument();
     expect(within(dialog).getByText('Night Drive')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Repeat one' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(
+      within(dialog).queryByRole('button', { name: 'Loop playlist' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole('button', { name: 'Random play' }),
+    ).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('slider', { name: 'Volume' })).toBeInTheDocument();
 
     expect(within(dialog).getByText('Second Wind')).toBeInTheDocument();
     expect(within(dialog).getByText('3:04')).toBeInTheDocument();
@@ -186,6 +197,65 @@ describe('app shell', () => {
     await user.click(within(dialogAgain).getByRole('button', { name: 'Stop playback' }));
     expect(screen.queryByRole('dialog', { name: 'Now playing' })).not.toBeInTheDocument();
     expect(screen.queryByRole('contentinfo', { name: 'Player' })).not.toBeInTheDocument();
+  });
+
+  it('shows playlist playback options for playlist queues and controls volume in the expanded player', async () => {
+    const user = userEvent.setup();
+    const current = {
+      id: 't1',
+      title: 'Midnight Signal',
+      artist: 'The Waves',
+      durationSec: 215,
+    };
+    const second = { id: 't2', title: 'Second Wind', artist: 'New Dawn', durationSec: 184 };
+    playTrack(current, {
+      queue: [current, second],
+      queueKind: 'playlist',
+    });
+    const fetchMock = vi.fn(async (input: string): Promise<Response> => {
+      if (input === '/api/v1/categories') return jsonResponse({ items: [] });
+      if (input === '/api/v1/auth/me') return jsonResponse({ email: EMAIL });
+      throw new Error(`Unexpected request: ${input}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderWithProviders(<AppRoutes />, { route: '/library' });
+    await screen.findByRole('heading', { name: 'Library' });
+    await user.click(
+      within(screen.getByRole('contentinfo', { name: 'Player' })).getByRole('button', {
+        name: 'Open full player',
+      }),
+    );
+
+    const dialog = screen.getByRole('dialog', { name: 'Now playing' });
+    const repeatOne = within(dialog).getByRole('button', { name: 'Repeat one' });
+    const loop = within(dialog).getByRole('button', { name: 'Loop playlist' });
+    const random = within(dialog).getByRole('button', { name: 'Random play' });
+
+    expect(repeatOne).toHaveAttribute('aria-pressed', 'false');
+    expect(loop).toHaveAttribute('aria-pressed', 'false');
+    expect(random).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(repeatOne);
+    expect(repeatOne).toHaveAttribute('aria-pressed', 'true');
+    expect(loop).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(loop);
+    expect(loop).toHaveAttribute('aria-pressed', 'true');
+    expect(repeatOne).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(random);
+    expect(random).toHaveAttribute('aria-pressed', 'true');
+
+    const slider = within(dialog).getByRole('slider', { name: 'Volume' }) as HTMLInputElement;
+    fireEvent.change(slider, { target: { value: '0.35' } });
+    expect(slider.value).toBe('0.35');
+    expect(within(dialog).getByText('35%')).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Mute' }));
+    expect(within(dialog).getByRole('button', { name: 'Unmute' })).toBeInTheDocument();
+    expect(slider.value).toBe('0');
+    expect(within(dialog).getByText('0%')).toBeInTheDocument();
   });
 
   it('redirects to sign in when there is no session', async () => {

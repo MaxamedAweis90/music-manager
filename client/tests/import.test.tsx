@@ -77,9 +77,11 @@ describe('import page', () => {
       }),
     ).toHaveAttribute('aria-valuenow', '0');
     expect(screen.getByText('0%')).toBeInTheDocument();
-    expect(
-      await screen.findByRole('button', { name: /Queued Never Gonna Give You Up/ }),
-    ).toBeDisabled();
+    const queuedButton = await screen.findByRole('button', {
+      name: /Queued Never Gonna Give You Up/,
+    });
+    expect(queuedButton).toBeDisabled();
+    expect(queuedButton.querySelector('svg.uw-spin')).toBeInTheDocument();
 
     await act(async () => {
       sse.send('queued', { jobId: 'job-1', stage: 'queued', progress: 0 });
@@ -134,6 +136,35 @@ describe('import page', () => {
 
     const notifications = screen.getByLabelText('Notifications');
     expect(within(notifications).getByText('Import complete')).toBeInTheDocument();
+  });
+
+  it('shows library-style track skeletons while search results load', async () => {
+    let resolveSearch!: (response: Response) => void;
+    const searchResponse = new Promise<Response>((resolve) => {
+      resolveSearch = resolve;
+    });
+    const fetchMock = vi.fn(async (input: string, init?: RequestInit): Promise<Response> => {
+      const method = init?.method ?? 'GET';
+      if (input === '/api/v1/auth/me') return jsonResponse({ email: EMAIL });
+      if (input.startsWith('/api/v1/tracks/search') && method === 'GET') {
+        return searchResponse;
+      }
+      throw new Error(`Unexpected request: ${method} ${input}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderWithProviders(<AppRoutes />, { route: '/import' });
+    await screen.findByRole('heading', { name: 'Import' });
+    await userEvent.type(screen.getByLabelText('Search YouTube'), 'skeleton', { delay: 0 });
+
+    const loading = await screen.findByRole('status', { name: 'Loading search results' });
+    expect(loading.querySelectorAll('.uw-skeleton').length).toBeGreaterThan(0);
+
+    resolveSearch(jsonResponse(searchResult));
+    expect(await screen.findByText('Never Gonna Give You Up')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('status', { name: 'Loading search results' }),
+    ).not.toBeInTheDocument();
   });
 
   it('runs multiple downloads at once while keeping the search usable', async () => {

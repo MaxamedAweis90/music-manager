@@ -20,7 +20,8 @@ import { CategoryManager } from '../components/categories/CategoryManager';
 import { TrackCard, type LibraryView } from '../components/library/TrackCard';
 import { StorageStateBadge } from '../components/library/StorageStateBadge';
 import { TrackCover } from '../components/library/TrackCover';
-import { GridIcon, ListIcon, SearchIcon, Spinner } from '../components/icons';
+import { GridIcon, ListIcon, SearchIcon } from '../components/icons';
+import { Skeleton, TrackListSkeleton } from '../components/Skeleton';
 import { useToasts } from '../components/ToastProvider';
 import { Alert, Button, inputClass, PageHeader } from '../components/ui';
 import { useJobStream } from '../hooks/useJobStream';
@@ -41,28 +42,6 @@ const FILTERS: Array<{ value: StorageFilter; label: string }> = [
     label: STORAGE_STATE_INFO[state].label,
   })),
 ];
-
-function LibrarySkeleton() {
-  return (
-    <div role="status" aria-label="Loading tracks" className="space-y-3">
-      <span className="sr-only">Loading tracks…</span>
-      {[0, 1, 2].map((index) => (
-        <div
-          key={index}
-          aria-hidden="true"
-          className="flex animate-pulse items-center gap-4 rounded-[1.55rem] border border-white/8 bg-white/[0.03] p-4"
-        >
-          <div className="h-16 w-16 shrink-0 rounded-[1.1rem] bg-white/[0.06]" />
-          <div className="min-w-0 flex-1 space-y-2.5">
-            <div className="h-3.5 w-2/5 rounded-full bg-white/[0.08]" />
-            <div className="h-3 w-1/4 rounded-full bg-white/[0.05]" />
-            <div className="h-2.5 w-1/3 rounded-full bg-white/[0.04]" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 function LibraryEmpty() {
   return (
@@ -107,10 +86,18 @@ function TrackSpotlight({
     return (
       <div
         role="status"
-        className="uw-glass flex items-center gap-2.5 rounded-[1.5rem] px-5 py-4 text-sm text-muted"
+        aria-label="Loading imported track"
+        className="uw-glass relative overflow-hidden rounded-[1.6rem] p-4 sm:p-5"
       >
-        <Spinner className="h-4 w-4" />
-        Loading imported track…
+        <span className="sr-only">Loading imported track…</span>
+        <div aria-hidden="true" className="flex items-start gap-4">
+          <Skeleton className="h-16 w-16 shrink-0 rounded-[1.1rem] sm:h-20 sm:w-20" />
+          <div className="min-w-0 flex-1 space-y-2.5 py-1">
+            <Skeleton className="h-2.5 w-28 rounded-full" />
+            <Skeleton className="h-4 w-1/2 rounded-full" />
+            <Skeleton className="h-3 w-1/3 rounded-full" />
+          </div>
+        </div>
       </div>
     );
   }
@@ -510,30 +497,43 @@ export default function LibraryPage() {
               >
                 All categories
               </button>
-              {categories.map((category) => {
-                const selected = activeCategoryId === category.id;
-                return (
-                  <button
-                    key={category.id}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => setCategoryFilter(category.id)}
-                    className={cx(
-                      'inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors',
-                      selected
-                        ? 'border-rose/45 bg-rose/12 text-rose-soft shadow-[0_0_20px_-10px_rgba(255,92,130,0.8)]'
-                        : 'border-white/10 bg-white/[0.035] text-muted hover:border-white/20 hover:text-rose-soft',
-                    )}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="h-1.5 w-1.5 rounded-full"
-                      style={{ backgroundColor: category.color ?? '#ff5c82' }}
-                    />
-                    {category.name}
-                  </button>
-                );
-              })}
+              {categoriesQuery.isPending ? (
+                <div
+                  role="status"
+                  aria-label="Loading categories"
+                  className="flex flex-wrap items-center gap-1.5"
+                >
+                  <span className="sr-only">Loading categories…</span>
+                  {[0, 1, 2].map((index) => (
+                    <Skeleton key={index} className="h-9 w-24 rounded-full" />
+                  ))}
+                </div>
+              ) : (
+                categories.map((category) => {
+                  const selected = activeCategoryId === category.id;
+                  return (
+                    <button
+                      key={category.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setCategoryFilter(category.id)}
+                      className={cx(
+                        'inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors',
+                        selected
+                          ? 'border-rose/45 bg-rose/12 text-rose-soft shadow-[0_0_20px_-10px_rgba(255,92,130,0.8)]'
+                          : 'border-white/10 bg-white/[0.035] text-muted hover:border-white/20 hover:text-rose-soft',
+                      )}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 rounded-full"
+                        style={{ backgroundColor: category.color ?? '#ff5c82' }}
+                      />
+                      {category.name}
+                    </button>
+                  );
+                })
+              )}
             </div>
             <button
               type="button"
@@ -610,7 +610,9 @@ export default function LibraryPage() {
               <div className="mt-3 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="flex items-center gap-1.5 font-semibold text-ink">
-                    {bulkJob.isActive ? <Spinner className="h-3.5 w-3.5 text-ember" /> : null}
+                    {bulkJob.isActive ? (
+                      <Skeleton className="h-2.5 w-2.5 shrink-0 rounded-full" />
+                    ) : null}
                     {bulkJobAction
                       ? `${STORAGE_ACTION_INFO[bulkJobAction].busyLabel} bulk job`
                       : 'Bulk storage job'}
@@ -640,9 +642,17 @@ export default function LibraryPage() {
                 </div>
 
                 {bulkResultLoading ? (
-                  <p role="status" className="text-xs text-muted">
-                    Loading bulk storage report…
-                  </p>
+                  <div
+                    role="status"
+                    aria-label="Loading bulk storage report"
+                    className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-3"
+                  >
+                    <span className="sr-only">Loading bulk storage report…</span>
+                    <div aria-hidden="true" className="space-y-2">
+                      <Skeleton className="h-3 w-1/3 rounded-full" />
+                      <Skeleton className="h-2.5 w-2/3 rounded-full" />
+                    </div>
+                  </div>
                 ) : null}
                 {bulkResultError ? <Alert tone="error">{bulkResultError}</Alert> : null}
                 {bulkJob.status === 'failed' ? (
@@ -695,7 +705,7 @@ export default function LibraryPage() {
         ) : null}
 
         {isInitialLoading ? (
-          <LibrarySkeleton />
+          <TrackListSkeleton view={view} label="Loading tracks" />
         ) : query.isError && tracks.length === 0 ? (
           isUnauthenticatedError(query.error) ? null : (
             <div className="space-y-3">

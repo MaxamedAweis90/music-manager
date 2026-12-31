@@ -2,7 +2,7 @@ import { useSettingsStatusQuery } from '../../api/settings';
 import { getErrorMessage } from '../../lib/errors';
 import { formatFileSize } from '../../lib/format';
 import { STORAGE_STATE_INFO } from '../../lib/storage';
-import { Spinner } from '../icons';
+import { Skeleton } from '../Skeleton';
 import { Alert, Button } from '../ui';
 
 function UsageCard({
@@ -35,12 +35,24 @@ export function StorageSummaryPanel() {
 
   if (statusQuery.isPending) {
     return (
-      <div
-        role="status"
-        className="uw-glass flex items-center gap-2.5 rounded-panel px-5 py-6 text-sm text-muted"
-      >
-        <Spinner className="h-4 w-4" />
-        Measuring storage usage…
+      <div role="status" aria-label="Loading storage usage" className="space-y-3">
+        <span className="sr-only">Measuring storage usage…</span>
+        <div aria-hidden="true" className="grid gap-3 sm:grid-cols-3">
+          {[0, 1, 2].map((index) => (
+            <div
+              key={index}
+              className="rounded-2xl border border-white/8 bg-white/[0.025] p-4"
+            >
+              <Skeleton className="h-2.5 w-20 rounded-full" />
+              <Skeleton className="mt-3 h-7 w-24 rounded-full" />
+              <Skeleton className="mt-3 h-2.5 w-full rounded-full" />
+              <Skeleton className="mt-1.5 h-2.5 w-2/3 rounded-full" />
+            </div>
+          ))}
+        </div>
+        <div aria-hidden="true" className="flex justify-end">
+          <Skeleton className="h-9 w-28 rounded-full" />
+        </div>
       </div>
     );
   }

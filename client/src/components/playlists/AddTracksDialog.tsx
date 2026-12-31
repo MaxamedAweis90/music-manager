@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { playlistKeys, playlistsApi } from '../../api/playlists';
 import { tracksApi, trackKeys } from '../../api/tracks';
@@ -6,8 +6,9 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { cx } from '../../lib/cx';
 import { getErrorMessage, isUnauthenticatedError } from '../../lib/errors';
 import { formatDuration } from '../../lib/format';
-import { SearchIcon, Spinner } from '../icons';
+import { SearchIcon } from '../icons';
 import { TrackCover } from '../library/TrackCover';
+import { Skeleton } from '../Skeleton';
 import { useToasts } from '../ToastProvider';
 import { Alert, Button, inputClass } from '../ui';
 
@@ -34,6 +35,7 @@ export function AddTracksDialog({
     queryKey: trackKeys.list({ limit: 100, ...(q ? { q } : {}) }),
     queryFn: ({ signal }) =>
       tracksApi.list({ limit: 100, ...(q ? { q } : {}) }, signal),
+    placeholderData: keepPreviousData,
     retry: false,
   });
 
@@ -133,9 +135,23 @@ export function AddTracksDialog({
 
         <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1 uw-scroll">
           {tracksQuery.isPending ? (
-            <div role="status" className="flex items-center justify-center gap-2 py-10 text-sm text-muted">
-              <Spinner className="h-4 w-4" />
-              Loading tracks…
+            <div role="status" aria-label="Loading tracks">
+              <span className="sr-only">Loading tracks…</span>
+              <div aria-hidden="true" className="space-y-2">
+                {[0, 1, 2, 3].map((index) => (
+                  <div
+                    key={index}
+                    className="flex items-center gap-3 rounded-2xl border border-white/8 bg-white/[0.025] p-2.5"
+                  >
+                    <Skeleton className="h-11 w-11 shrink-0 rounded-[0.85rem]" />
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <Skeleton className="h-3.5 w-2/5 rounded-full" />
+                      <Skeleton className="h-2.5 w-1/3 rounded-full" />
+                    </div>
+                    <Skeleton className="h-9 w-16 shrink-0 rounded-full" />
+                  </div>
+                ))}
+              </div>
             </div>
           ) : tracksQuery.isError ? (
             <Alert tone="error">

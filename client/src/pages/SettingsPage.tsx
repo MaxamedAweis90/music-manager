@@ -7,6 +7,7 @@ import { DevicesPanel } from '../components/settings/DevicesPanel';
 import { ReconciliationPanel } from '../components/settings/ReconciliationPanel';
 import { StorageSummaryPanel } from '../components/settings/StorageSummaryPanel';
 import { ToolsPanel } from '../components/settings/ToolsPanel';
+import { Skeleton } from '../components/Skeleton';
 import { Alert, PageHeader } from '../components/ui';
 import { getErrorMessage } from '../lib/errors';
 
@@ -37,9 +38,19 @@ function ProfilePanel() {
         </div>
         <div className="uw-glass rounded-panel p-5 sm:p-6">
           {meQuery.isPending ? (
-            <p role="status" className="text-sm text-muted">
-              Loading account details…
-            </p>
+            <div role="status" aria-label="Loading account details">
+              <span className="sr-only">Loading account details…</span>
+              <div aria-hidden="true" className="flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-2">
+                  <Skeleton className="h-2.5 w-16 rounded-full" />
+                  <Skeleton className="h-4 w-48 max-w-full rounded-full" />
+                </div>
+                <div className="w-full max-w-md space-y-2">
+                  <Skeleton className="h-2.5 w-full rounded-full" />
+                  <Skeleton className="h-2.5 w-3/4 rounded-full" />
+                </div>
+              </div>
+            </div>
           ) : meQuery.isError ? (
             <Alert tone="error">
               Couldn&apos;t load account details. {getErrorMessage(meQuery.error)}

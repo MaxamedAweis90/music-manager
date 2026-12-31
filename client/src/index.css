@@ -267,6 +267,33 @@
   }
 }
 
+@keyframes uw-skeleton-glow {
+  0%,
+  100% {
+    opacity: 0.62;
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.03) inset,
+      0 6px 18px -12px rgba(217, 30, 69, 0.28);
+  }
+  50% {
+    opacity: 0.9;
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.05) inset,
+      0 8px 22px -12px rgba(217, 30, 69, 0.4);
+  }
+}
+
+@layer components {
+  .uw-skeleton {
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0.022));
+    border: 1px solid rgba(255, 255, 255, 0.045);
+    animation: uw-skeleton-glow 2.6s ease-in-out infinite;
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.03) inset,
+      0 6px 18px -12px rgba(217, 30, 69, 0.28);
+  }
+}
+
 .uw-rise {
   animation: uw-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }

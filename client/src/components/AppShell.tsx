@@ -14,9 +14,9 @@ import {
   LogoutIcon,
   PlaylistIcon,
   SettingsIcon,
-  Spinner,
   WaveMark,
 } from './icons';
+import { Skeleton } from './Skeleton';
 import { AudioController } from './AudioController';
 import { MiniPlayerTrigger } from './MiniPlayerTrigger';
 import { PlayerBar } from './PlayerBar';
@@ -160,7 +160,7 @@ export default function AppShell() {
                   className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/12 bg-white/[0.05] text-rose-soft transition-colors hover:border-ember/40 hover:bg-white/10 hover:text-ink disabled:cursor-not-allowed disabled:opacity-60 lg:h-9 lg:w-9 lg:rounded-xl"
                 >
                   {logoutMutation.isPending ? (
-                    <Spinner className="h-3.5 w-3.5" />
+                    <Skeleton className="h-3.5 w-3.5 rounded-full" />
                   ) : (
                     <LogoutIcon className="h-4 w-4" />
                   )}

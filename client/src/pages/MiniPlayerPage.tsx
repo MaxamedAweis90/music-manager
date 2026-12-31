@@ -9,7 +9,6 @@ import {
   PauseIcon,
   PlayIcon,
   PreviousIcon,
-  Spinner,
   VolumeHighIcon,
   VolumeMuteIcon,
 } from '../components/icons';
@@ -350,8 +349,8 @@ export default function MiniPlayerPage() {
   if (!currentTrack) {
     return (
       <div className="flex flex-col items-center justify-center h-full w-full text-center p-8">
-        <div className="w-24 h-24 rounded-full bg-white/5 flex items-center justify-center mx-auto mb-4">
-          <Spinner className="h-10 w-10 text-ember" />
+        <div className="w-24 h-24 rounded-full border border-white/8 bg-white/[0.03] flex items-center justify-center mx-auto mb-4">
+          <PlayIcon className="h-9 w-9 text-ember/75" />
         </div>
         <p className="text-muted text-sm">No track playing</p>
         <p className="text-xs text-muted/60 mt-1">Open the main window to start playback</p>

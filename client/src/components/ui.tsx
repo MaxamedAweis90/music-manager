@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { cx } from '../lib/cx';
-import { Spinner } from './icons';
+import { Skeleton } from './Skeleton';
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 type ButtonSize = 'sm' | 'md';
@@ -47,7 +47,7 @@ export function Button({
         className,
       )}
     >
-      {pending ? <Spinner className="h-4 w-4" /> : null}
+      {pending ? <Skeleton className="h-3.5 w-3.5 shrink-0 rounded-full" /> : null}
       {children}
     </button>
   );

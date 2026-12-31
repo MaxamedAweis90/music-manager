@@ -308,6 +308,41 @@ export function VolumeMuteIcon(props: IconProps) {
   );
 }
 
+export function RepeatIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="m17 2.5 3.5 3.5L17 9.5" />
+      <path d="M3.5 11V9.5A3.5 3.5 0 0 1 7 6h13.5" />
+      <path d="m7 21.5-3.5-3.5L7 14.5" />
+      <path d="M20.5 13v1.5A3.5 3.5 0 0 1 17 18H3.5" />
+    </IconBase>
+  );
+}
+
+export function RepeatOneIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="m17 2.5 3.5 3.5L17 9.5" />
+      <path d="M3.5 11V9.5A3.5 3.5 0 0 1 7 6h13.5" />
+      <path d="m7 21.5-3.5-3.5L7 14.5" />
+      <path d="M20.5 13v1.5A3.5 3.5 0 0 1 17 18H3.5" />
+      <path d="m11.2 10.6 1.4-.8v4.8" />
+    </IconBase>
+  );
+}
+
+export function ShuffleIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="m18 14 4 4-4 4" />
+      <path d="m18 2 4 4-4 4" />
+      <path d="M2 18h1.97a4 4 0 0 0 3.3-1.7l5.46-8.6A4 4 0 0 1 16.03 6H22" />
+      <path d="M2 6h1.97a4 4 0 0 1 3.6 2.2" />
+      <path d="M22 18h-5.97a4 4 0 0 1-3.3-1.8l-.36-.45" />
+    </IconBase>
+  );
+}
+
 export function DownloadIcon(props: IconProps) {
   return (
     <IconBase {...props}>

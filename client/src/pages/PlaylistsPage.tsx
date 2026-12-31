@@ -29,7 +29,8 @@ import { PlaylistFormDialog } from '../components/playlists/PlaylistFormDialog';
 import { PlaylistImportDialog } from '../components/playlists/PlaylistImportDialog';
 import { SortableTrackRow } from '../components/playlists/SortableTrackRow';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { PlayIcon, PlaylistIcon, Spinner, TrashIcon } from '../components/icons';
+import { PlayIcon, PlaylistIcon, TrashIcon } from '../components/icons';
+import { Skeleton } from '../components/Skeleton';
 import { toPlayerTrack } from '../components/library/TrackCard';
 import { useToasts } from '../components/ToastProvider';
 import { Alert, Button, PageHeader } from '../components/ui';
@@ -52,6 +53,82 @@ function PlaylistEmptyVisual() {
           <PlaylistIcon className="h-7 w-7" />
         </span>
       </div>
+    </div>
+  );
+}
+
+function PlaylistDetailSkeletonContent() {
+  return (
+    <div className="space-y-4">
+      <div className="uw-glass rounded-[1.75rem] p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-2.5">
+            <Skeleton className="h-6 w-48 max-w-full rounded-full" />
+            <Skeleton className="h-3 w-2/3 rounded-full" />
+            <Skeleton className="h-2.5 w-32 rounded-full" />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Skeleton className="h-9 w-20 rounded-full" />
+            <Skeleton className="h-9 w-16 rounded-full" />
+            <Skeleton className="h-9 w-24 rounded-full" />
+            <Skeleton className="h-9 w-20 rounded-full" />
+          </div>
+        </div>
+      </div>
+      {[0, 1, 2, 3].map((index) => (
+        <div
+          key={index}
+          className="flex items-center gap-3 rounded-[1.35rem] border border-white/8 bg-white/[0.025] p-3.5"
+        >
+          <Skeleton className="h-12 w-12 shrink-0 rounded-xl" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <Skeleton className="h-3.5 w-2/5 rounded-full" />
+            <Skeleton className="h-2.5 w-1/4 rounded-full" />
+          </div>
+          <Skeleton className="h-8 w-20 shrink-0 rounded-full" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PlaylistDetailSkeleton() {
+  return (
+    <div role="status" aria-label="Loading playlist">
+      <span className="sr-only">Loading playlist…</span>
+      <div aria-hidden="true">
+        <PlaylistDetailSkeletonContent />
+      </div>
+    </div>
+  );
+}
+
+function PlaylistsPageSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading playlists"
+      className="grid gap-5 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]"
+    >
+      <span className="sr-only">Loading playlists…</span>
+      <aside aria-hidden="true" className="min-w-0 space-y-2">
+        {[0, 1, 2, 3].map((index) => (
+          <div
+            key={index}
+            className="rounded-[1.35rem] border border-white/8 bg-white/[0.025] p-3.5"
+          >
+            <Skeleton className="h-3.5 w-3/5 rounded-full" />
+            <div className="mt-2.5 space-y-1.5">
+              <Skeleton className="h-2.5 w-full rounded-full" />
+              <Skeleton className="h-2.5 w-4/5 rounded-full" />
+            </div>
+            <Skeleton className="mt-3 h-2 w-20 rounded-full" />
+          </div>
+        ))}
+      </aside>
+      <section className="min-w-0" aria-hidden="true">
+        <PlaylistDetailSkeletonContent />
+      </section>
     </div>
   );
 }
@@ -309,13 +386,7 @@ export default function PlaylistsPage() {
       </div>
 
       {playlistsQuery.isPending ? (
-        <div
-          role="status"
-          className="uw-glass flex items-center justify-center gap-2 rounded-[1.75rem] p-10 text-sm text-muted"
-        >
-          <Spinner className="h-4 w-4" />
-          Loading playlists…
-        </div>
+        <PlaylistsPageSkeleton />
       ) : playlistsQuery.isError ? (
         <div className="space-y-3">
           <Alert tone="error">
@@ -378,13 +449,7 @@ export default function PlaylistsPage() {
 
           <section className="min-w-0">
             {detailQuery.isPending ? (
-              <div
-                role="status"
-                className="uw-glass flex items-center justify-center gap-2 rounded-[1.75rem] p-10 text-sm text-muted"
-              >
-                <Spinner className="h-4 w-4" />
-                Loading playlist…
-              </div>
+              <PlaylistDetailSkeleton />
             ) : detailQuery.isError ? (
               <div className="space-y-3">
                 <Alert tone="error">
@@ -423,6 +488,7 @@ export default function PlaylistsPage() {
                           if (!firstTrack) return;
                           playTrack(toPlayerTrack(firstTrack), {
                             queue: tracks.map(toPlayerTrack),
+                            queueKind: 'playlist',
                           });
                         }}
                         disabled={tracks.length === 0}

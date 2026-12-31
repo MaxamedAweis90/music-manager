@@ -13,7 +13,7 @@ import {
   formatRelativeTime,
 } from '../../lib/format';
 import { ConfirmAction } from '../ConfirmAction';
-import { Spinner } from '../icons';
+import { Skeleton } from '../Skeleton';
 import { actionButtonClass, Alert, Badge, Button, inputClass } from '../ui';
 
 export function DevicesPanel() {
@@ -134,10 +134,24 @@ export function DevicesPanel() {
     return (
       <div
         role="status"
-        className="uw-glass flex items-center gap-2.5 rounded-panel px-5 py-6 text-sm text-muted"
+        aria-label="Loading devices and sessions"
+        className="uw-glass divide-y divide-white/[0.06] rounded-panel px-4 py-2 sm:px-5"
       >
-        <Spinner className="h-4 w-4" />
-        Loading devices and sessions…
+        <span className="sr-only">Loading devices and sessions…</span>
+        <div aria-hidden="true">
+          {[0, 1, 2].map((index) => (
+            <div
+              key={index}
+              className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="min-w-0 flex-1 space-y-2">
+                <Skeleton className="h-3.5 w-40 max-w-full rounded-full" />
+                <Skeleton className="h-2.5 w-56 max-w-full rounded-full" />
+              </div>
+              <Skeleton className="h-9 w-24 shrink-0 rounded-full" />
+            </div>
+          ))}
+        </div>
       </div>
     );
   }

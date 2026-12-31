@@ -23,7 +23,12 @@ import {
   PlayIcon,
   PrevIcon,
   QueueIcon,
+  RepeatIcon,
+  RepeatOneIcon,
+  ShuffleIcon,
   StopIcon,
+  VolumeHighIcon,
+  VolumeMuteIcon,
 } from './icons';
 
 type PanelTab = 'lyrics' | 'queue';
@@ -31,6 +36,15 @@ type QueueView = 'list' | 'grid';
 
 const iconControlClass =
   'inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/12 bg-white/[0.05] text-rose-soft transition-colors hover:border-ember/40 hover:bg-white/[0.1] hover:text-ink disabled:cursor-not-allowed disabled:opacity-35';
+
+function playbackOptionClass(active: boolean): string {
+  return cx(
+    'inline-flex h-9 items-center justify-center gap-1.5 rounded-full border px-3 text-[0.7rem] font-semibold transition-colors',
+    active
+      ? 'border-rose/45 bg-rose/12 text-rose-soft shadow-[0_0_20px_-12px_rgba(255,92,130,0.55)]'
+      : 'border-white/10 bg-white/[0.035] text-muted hover:border-white/20 hover:text-rose-soft',
+  );
+}
 
 function LyricsPanel({ lyrics }: { lyrics?: string }) {
   if (!lyrics?.trim()) {
@@ -154,7 +168,25 @@ function QueuePanel({
 }
 
 export function FullPlayer({ onClose }: { onClose: () => void }) {
-  const { track, queue, isPlaying, currentTime, duration, buffered, seek } = usePlayerState();
+  const {
+    track,
+    queue,
+    queueKind,
+    isPlaying,
+    currentTime,
+    duration,
+    buffered,
+    repeat,
+    shuffle,
+    volume,
+    muted,
+    seek,
+    setVolume,
+    setMuted,
+    toggleRepeatOne,
+    togglePlaylistLoop,
+    toggleShuffle,
+  } = usePlayerState();
   const [panel, setPanel] = useState<PanelTab>('queue');
   const [queueView, setQueueView] = useState<QueueView>('list');
   const [discOnly, setDiscOnly] = useState(false);
@@ -199,10 +231,26 @@ export function FullPlayer({ onClose }: { onClose: () => void }) {
   if (!track) return null;
 
   const canSkip = queue.length > 1;
+  const isPlaylistQueue = queueKind === 'playlist';
+  const volumePercent = Math.round((muted ? 0 : volume) * 100);
 
   function handleSelect(item: PlayerTrack): void {
     if (item.id === track?.id) return;
-    playTrack(item, { queue });
+    playTrack(item, { queue, queueKind });
+  }
+
+  function handleVolumeChange(nextVolume: number): void {
+    setVolume(nextVolume);
+    if (muted && nextVolume > 0) setMuted(false);
+  }
+
+  function handleMuteToggle(): void {
+    if (muted || volume === 0) {
+      if (volume === 0) setVolume(0.8);
+      setMuted(false);
+    } else {
+      setMuted(true);
+    }
   }
 
   function handleStop(): void {
@@ -350,6 +398,97 @@ export function FullPlayer({ onClose }: { onClose: () => void }) {
                   >
                     <StopIcon className="h-4 w-4" />
                   </button>
+                </div>
+
+                <div className="mt-5 rounded-[1.35rem] border border-white/10 bg-white/[0.025] p-3 sm:p-3.5">
+                  <div
+                    role="group"
+                    aria-label="Playback options"
+                    className="flex flex-wrap items-center justify-center gap-2"
+                  >
+                    <button
+                      type="button"
+                      onClick={toggleRepeatOne}
+                      aria-pressed={repeat === 'one'}
+                      title="Only play this track — restarts when it ends"
+                      className={playbackOptionClass(repeat === 'one')}
+                    >
+                      <RepeatOneIcon className="h-4 w-4" />
+                      <span>Repeat one</span>
+                    </button>
+                    {isPlaylistQueue ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={togglePlaylistLoop}
+                          aria-pressed={repeat === 'all'}
+                          title="Play this playlist in a loop"
+                          className={playbackOptionClass(repeat === 'all')}
+                        >
+                          <RepeatIcon className="h-4 w-4" />
+                          <span>Loop playlist</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={toggleShuffle}
+                          aria-pressed={shuffle}
+                          title="Play playlist tracks in random order"
+                          className={playbackOptionClass(shuffle)}
+                        >
+                          <ShuffleIcon className="h-4 w-4" />
+                          <span>Random play</span>
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
+
+                  <div
+                    role="group"
+                    aria-label="Volume"
+                    className="mt-3 flex items-center gap-2.5 border-t border-white/[0.07] pt-3"
+                  >
+                    <button
+                      type="button"
+                      onClick={handleMuteToggle}
+                      aria-label={muted || volume === 0 ? 'Unmute' : 'Mute'}
+                      title={muted || volume === 0 ? 'Unmute' : 'Mute'}
+                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.035] text-rose-soft transition-colors hover:border-ember/40 hover:bg-white/[0.08] hover:text-ink"
+                    >
+                      {muted || volume === 0 ? (
+                        <VolumeMuteIcon className="h-4 w-4" />
+                      ) : (
+                        <VolumeHighIcon className="h-4 w-4" />
+                      )}
+                    </button>
+                    <div className="relative flex h-5 min-w-0 flex-1 items-center">
+                      <div
+                        aria-hidden="true"
+                        className="absolute h-1.5 w-full overflow-hidden rounded-full bg-white/10"
+                      >
+                        <div
+                          className="h-full bg-gradient-to-r from-ember to-rose"
+                          style={{ width: `${volumePercent}%` }}
+                        />
+                      </div>
+                      <input
+                        type="range"
+                        aria-label="Volume"
+                        aria-valuetext={`${volumePercent}%`}
+                        min={0}
+                        max={1}
+                        step={0.01}
+                        value={muted ? 0 : volume}
+                        onChange={(event) => handleVolumeChange(Number(event.target.value))}
+                        className="uw-range absolute inset-0 h-5 w-full cursor-pointer"
+                      />
+                    </div>
+                    <span
+                      aria-hidden="true"
+                      className="w-9 shrink-0 text-right text-[0.68rem] tabular-nums text-muted"
+                    >
+                      {volumePercent}%
+                    </span>
+                  </div>
                 </div>
               </div>
             </section>

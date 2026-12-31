@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { settingsApi, settingsKeys, useSettingsStatusQuery } from '../../api/settings';
 import { getErrorMessage } from '../../lib/errors';
 import { formatDateTime } from '../../lib/format';
-import { Spinner } from '../icons';
+import { Skeleton } from '../Skeleton';
 import { Alert, Button } from '../ui';
 
 export function ToolsPanel() {
@@ -19,10 +19,18 @@ export function ToolsPanel() {
     return (
       <div
         role="status"
-        className="uw-glass flex items-center gap-2.5 rounded-panel px-5 py-6 text-sm text-muted"
+        aria-label="Loading yt-dlp status"
+        className="uw-glass rounded-panel p-5 sm:p-6"
       >
-        <Spinner className="h-4 w-4" />
-        Checking yt-dlp version…
+        <span className="sr-only">Checking yt-dlp version…</span>
+        <div aria-hidden="true" className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 flex-1 space-y-2">
+            <Skeleton className="h-2.5 w-28 rounded-full" />
+            <Skeleton className="h-5 w-44 max-w-full rounded-full" />
+            <Skeleton className="h-2.5 w-36 rounded-full" />
+          </div>
+          <Skeleton className="h-10 w-32 shrink-0 rounded-full" />
+        </div>
       </div>
     );
   }

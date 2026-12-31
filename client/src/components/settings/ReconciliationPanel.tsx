@@ -13,7 +13,7 @@ import { useJobStream } from '../../hooks/useJobStream';
 import { getErrorMessage, isUnauthenticatedError } from '../../lib/errors';
 import { formatDateTime, formatFileSize } from '../../lib/format';
 import { ConfirmDialog } from '../ConfirmDialog';
-import { Spinner } from '../icons';
+import { Skeleton } from '../Skeleton';
 import { Alert, Button } from '../ui';
 
 function SummaryCard({ label, value }: { label: string; value: number }) {
@@ -153,7 +153,9 @@ export function ReconciliationPanel() {
         <div className="mt-4 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="flex items-center gap-1.5 font-semibold text-ink">
-              {job.isActive ? <Spinner className="h-3.5 w-3.5 text-ember" /> : null}
+              {job.isActive ? (
+                <Skeleton className="h-2.5 w-2.5 shrink-0 rounded-full" />
+              ) : null}
               {mode === 'apply' ? 'Applying cleanup' : 'Scanning storage'}
               {job.message ? (
                 <span className="font-normal text-muted">· {job.message}</span>
@@ -187,9 +189,17 @@ export function ReconciliationPanel() {
             </Alert>
           ) : null}
           {resultLoading ? (
-            <p role="status" className="text-xs text-muted">
-              Loading reconciliation report…
-            </p>
+            <div
+              role="status"
+              aria-label="Loading reconciliation report"
+              className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-3"
+            >
+              <span className="sr-only">Loading reconciliation report…</span>
+              <div aria-hidden="true" className="space-y-2">
+                <Skeleton className="h-3 w-1/3 rounded-full" />
+                <Skeleton className="h-2.5 w-2/3 rounded-full" />
+              </div>
+            </div>
           ) : null}
           {resultError ? <Alert tone="error">{resultError}</Alert> : null}
         </div>
