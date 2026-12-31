@@ -11,6 +11,10 @@ if (typeof HTMLMediaElement !== 'undefined') {
   mediaProto.load = vi.fn();
 }
 
+if (typeof Element !== 'undefined' && !Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = vi.fn();
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();

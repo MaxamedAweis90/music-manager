@@ -2,7 +2,8 @@ import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { AppError } from '../errors/AppError.js';
 import { validate } from '../middleware/validate.js';
-import { TRACK_STORAGE_STATES } from '../models/Track.js';
+import { JobModel } from '../models/Job.js';
+import { TRACK_STORAGE_STATES, TrackModel } from '../models/Track.js';
 import type { JobQueue } from '../services/jobs/jobQueue.js';
 import {
   cursorMatchesSort,
@@ -16,8 +17,10 @@ import {
   listTracks,
   updateTrack,
 } from '../services/library/trackService.js';
+import { resolveDownloadStates } from '../services/media/downloadHistory.js';
 import { MEDIA_PRESETS } from '../services/media/presets.js';
-import { youtubeUrlSchema } from '../services/media/url.js';
+import { searchYouTube, type SearchConfig } from '../services/media/search.js';
+import { youtubeSourceIdFromUrl, youtubeUrlSchema } from '../services/media/url.js';
 import { sendFileResponse, sendGridFSResponse } from '../services/streaming/fileResponse.js';
 import { parseRangeHeader } from '../services/streaming/range.js';
 import {
@@ -105,10 +108,11 @@ export interface TracksRouterDeps {
   jobQueue: JobQueue;
   importRateLimiter: RequestHandler;
   storageDir: string;
+  searchConfig: SearchConfig;
 }
 
 export function createTracksRouter(deps: TracksRouterDeps): Router {
-  const { jobQueue, importRateLimiter, storageDir } = deps;
+  const { jobQueue, importRateLimiter, storageDir, searchConfig } = deps;
   const router = Router();
 
   const streamTrack: RequestHandler = async (req, res, next) => {
@@ -214,11 +218,66 @@ export function createTracksRouter(deps: TracksRouterDeps): Router {
     validate({ body: importBodySchema }),
     async (req, res) => {
       const body = req.validated!.body as ImportBody;
+      const sourceId = youtubeSourceIdFromUrl(body.url);
+      if (sourceId) {
+        const [existingTrack, activeJob] = await Promise.all([
+          TrackModel.findOne({ sourceId }).select({ _id: 1 }).lean().exec(),
+          JobModel.findOne({
+            type: 'import_url',
+            status: { $in: ['queued', 'running'] },
+            'payload.sourceId': sourceId,
+          })
+            .select({ _id: 1 })
+            .lean()
+            .exec(),
+        ]);
+        if (existingTrack) {
+          throw new AppError(
+            409,
+            'TRACK_ALREADY_EXISTS',
+            'This track is already in your library',
+            { trackId: existingTrack._id.toString() },
+          );
+        }
+        if (activeJob) {
+          throw new AppError(
+            409,
+            'IMPORT_IN_PROGRESS',
+            'This track is already being downloaded',
+            { jobId: activeJob._id.toString() },
+          );
+        }
+      }
       const { jobId } = await jobQueue.enqueue('import_url', {
         url: body.url,
         preset: body.preset,
+        ...(sourceId ? { sourceId } : {}),
       });
       res.status(202).json({ jobId });
+    },
+  );
+
+  const searchQuerySchema = z.strictObject({
+    q: z.string().trim().min(1).max(200),
+  });
+
+  type SearchQuery = z.infer<typeof searchQuerySchema>;
+
+  router.get(
+    '/search',
+    validate({ query: searchQuerySchema }),
+    async (req, res) => {
+      const query = req.validated!.query as SearchQuery;
+      const result = await searchYouTube(searchConfig, query.q, req.signal ?? new AbortSignal());
+      const states = await resolveDownloadStates(result.entries.map((entry) => entry.id));
+      const entries = result.entries.map((entry) => {
+        const state = states.get(entry.id) ?? {
+          downloadState: 'not_downloaded' as const,
+          trackId: null,
+        };
+        return { ...entry, ...state };
+      });
+      res.status(200).json({ entries });
     },
   );
 

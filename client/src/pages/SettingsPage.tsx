@@ -1,4 +1,5 @@
 import { useId, useState, type KeyboardEvent } from 'react';
+import { useSmoothScroll } from '../hooks/useSmoothScroll';
 import { useMeQuery } from '../api/auth';
 import { cx } from '../lib/cx';
 import { ChangePasswordForm } from '../components/settings/ChangePasswordForm';
@@ -154,6 +155,7 @@ function SessionsPanel() {
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsTab>('profile');
   const baseId = useId();
+  const scrollTo = useSmoothScroll();
 
   function tabId(tab: SettingsTab): string {
     return `${baseId}-tab-${tab}`;
@@ -170,6 +172,11 @@ export default function SettingsPage() {
     const next = TABS[(index + direction + TABS.length) % TABS.length]!;
     setActiveTab(next.id);
     document.getElementById(tabId(next.id))?.focus();
+    // Scroll to the panel after tab change
+    requestAnimationFrame(() => {
+      const panel = document.getElementById(panelId(next.id));
+      scrollTo(panel);
+    });
   }
 
   return (
@@ -195,7 +202,13 @@ export default function SettingsPage() {
               aria-selected={selected}
               aria-controls={panelId(tab.id)}
               tabIndex={selected ? 0 : -1}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                setActiveTab(tab.id);
+                requestAnimationFrame(() => {
+                  const panel = document.getElementById(panelId(tab.id));
+                  scrollTo(panel);
+                });
+              }}
               onKeyDown={(event) => handleTabKeyDown(event, index)}
               className={cx(
                 'min-h-10 rounded-full px-5 py-2 text-sm font-semibold tracking-[-0.005em] transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember/70',

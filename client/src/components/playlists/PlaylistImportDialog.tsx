@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type FormEvent } from 'react';
+import { useSmoothScroll } from '../../hooks/useSmoothScroll';
 import { jobsApi } from '../../api/jobs';
 import {
   playlistKeys,
@@ -68,6 +69,8 @@ export function PlaylistImportDialog({
     () => new Set(),
   );
   const importedNotified = useRef(false);
+  const scrollTo = useSmoothScroll();
+  const entryRefs = useRef<Map<number, HTMLLIElement>>(new Map());
 
   const job = useJobStream(jobId, {
     onCompleted(event) {
@@ -183,6 +186,11 @@ export function PlaylistImportDialog({
       else next.add(index);
       return next;
     });
+    // Scroll to the toggled entry
+    requestAnimationFrame(() => {
+      const el = entryRefs.current.get(index);
+      if (el) scrollTo(el);
+    });
   }
 
   function toggleAll(checked: boolean): void {
@@ -192,6 +200,13 @@ export function PlaylistImportDialog({
       );
     } else {
       setSelectedIndices(new Set());
+    }
+    // Scroll to first entry when selecting all
+    if (checked) {
+      requestAnimationFrame(() => {
+        const firstEl = entryRefs.current.get(0);
+        if (firstEl) scrollTo(firstEl);
+      });
     }
   }
 
@@ -356,6 +371,10 @@ export function PlaylistImportDialog({
                   const isSelected = selectedIndices.has(entry.index);
                   return (
                     <li
+                      ref={(el) => {
+                        if (el) entryRefs.current.set(entry.index, el);
+                        else entryRefs.current.delete(entry.index);
+                      }}
                       key={entry.index}
                       className={cx(
                         'flex items-start gap-2.5 rounded-xl border p-3 transition-colors',

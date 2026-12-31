@@ -4,6 +4,7 @@ import { Types } from 'mongoose';
 import { z } from 'zod';
 import { AppError } from '../../errors/AppError.js';
 import { PlaylistModel } from '../../models/Playlist.js';
+import { recordDeletedTrack } from '../media/downloadHistory.js';
 import { TrackModel, type TrackDoc, type TrackStorageState } from '../../models/Track.js';
 import type { JobHandler, JobHandlerResult } from '../jobs/jobQueue.js';
 import { isAbortError, throwIfAborted } from '../media/process.js';
@@ -658,6 +659,11 @@ export async function deleteTrackWithFiles(
 
   const deleted = await TrackModel.findByIdAndDelete(track._id).exec();
   if (!deleted) throw trackNotFound();
+  await recordDeletedTrack({
+    sourceId: track.sourceId,
+    title: track.title,
+    ...(track.createdAt ? { createdAt: track.createdAt } : {}),
+  });
   await PlaylistModel.updateMany(
     { trackIds: track._id },
     { $pull: { trackIds: track._id } },

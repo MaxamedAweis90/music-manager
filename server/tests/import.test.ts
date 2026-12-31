@@ -5,6 +5,7 @@ import path from 'node:path';
 import { Types } from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { DownloadHistoryModel } from '../src/models/DownloadHistory.js';
 import { JobModel, type JobDoc } from '../src/models/Job.js';
 import { TrackModel } from '../src/models/Track.js';
 import type { JobEventHub } from '../src/services/jobs/sseHub.js';
@@ -132,12 +133,14 @@ beforeEach(async () => {
   await Promise.all([
     TrackModel.deleteMany({}),
     JobModel.deleteMany({}),
+    DownloadHistoryModel.deleteMany({}),
   ]);
   for (const subdir of ['tracks', 'covers', 'tmp']) {
     await clearDir(path.join(ctx.config.storageDir, subdir));
   }
   await fake.resetLog();
   await fake.setVideos({});
+  await fake.setSearchResults([]);
 });
 
 describe('import pipeline routes', () => {
@@ -207,6 +210,8 @@ describe('import pipeline routes', () => {
     const targetUrl = `https://www.youtube.com/watch?v=${targetKey}`;
     await fake.setVideos({
       blocker: { mode: 'hang' },
+      blocker2: { mode: 'hang' },
+      blocker3: { mode: 'hang' },
       [targetKey]: {
         mode: 'normal',
         title: 'Midnight Signal',
@@ -224,7 +229,19 @@ describe('import pipeline routes', () => {
       'https://www.youtube.com/watch?v=blocker',
       'mp3_128',
     );
-    await waitForJobStatus(blockerId, ['running']);
+    const blocker2Id = await startImport(
+      'https://www.youtube.com/watch?v=blocker2',
+      'mp3_128',
+    );
+    const blocker3Id = await startImport(
+      'https://www.youtube.com/watch?v=blocker3',
+      'mp3_128',
+    );
+    await Promise.all([
+      waitForJobStatus(blockerId, ['running']),
+      waitForJobStatus(blocker2Id, ['running']),
+      waitForJobStatus(blocker3Id, ['running']),
+    ]);
 
     const targetId = await startImport(targetUrl, 'mp3_128');
     const queuedRes = await agent.get(`/api/v1/jobs/${targetId}`);
@@ -265,6 +282,8 @@ describe('import pipeline routes', () => {
       .then((response) => response);
     await waitFor(async () => hub.listenerCount(targetId) > 0);
     await delay(120);
+    const stillQueued = await JobModel.findById(targetId).exec();
+    expect(stillQueued?.status).toBe('queued');
 
     const cancelled = await ctx.jobQueue.cancel(blockerId);
     expect(cancelled).toBe(true);
@@ -369,6 +388,9 @@ describe('import pipeline routes', () => {
     expect(Number(coverStream?.height)).toBeLessThanOrEqual(640);
     expect(Number(coverStream?.width)).toBeGreaterThan(0);
 
+    expect(await ctx.jobQueue.cancel(blocker2Id)).toBe(true);
+    expect(await ctx.jobQueue.cancel(blocker3Id)).toBe(true);
+
     expect(await fs.readdir(path.join(ctx.config.storageDir, 'tmp'))).toEqual([]);
     expect(await fs.readdir(path.join(ctx.config.storageDir, 'tracks'))).toEqual([
       `${trackId}.mp3`,
@@ -376,6 +398,102 @@ describe('import pipeline routes', () => {
     expect(await fs.readdir(path.join(ctx.config.storageDir, 'covers'))).toEqual([
       `${trackId}.webp`,
     ]);
+  });
+
+  it('rejects duplicate imports while the same source is in the library or active', async () => {
+    await fake.setVideos({
+      hangdup: { mode: 'hang' },
+    });
+    const url = 'https://www.youtube.com/watch?v=hangdup';
+    const firstJobId = await startImport(url, 'mp3_128');
+    const duplicate = await agent
+      .post('/api/v1/tracks/import')
+      .send({ url, preset: 'mp3_128' });
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.body.error).toMatchObject({
+      code: 'IMPORT_IN_PROGRESS',
+      details: { jobId: firstJobId },
+    });
+    expect(await JobModel.countDocuments()).toBe(1);
+    expect(await ctx.jobQueue.cancel(firstJobId)).toBe(true);
+  });
+
+  it('enriches search with downloaded/cloud states and allows re-download after delete', async () => {
+    const key = 'searchvid01';
+    const url = `https://www.youtube.com/watch?v=${key}`;
+    await fake.setVideos({
+      [key]: {
+        mode: 'normal',
+        title: 'Library Search Track',
+        artist: 'Search Artist',
+        album: 'Search Album',
+        audioFixture: fake.audioFixturePath,
+        thumbnail: fake.coverUrl,
+      },
+    });
+    await fake.setSearchResults([
+      { id: key, title: 'Library Search Track', channel: 'Search Channel', duration: 95 },
+    ]);
+
+    const initial = await agent.get('/api/v1/tracks/search?q=library');
+    expect(initial.status).toBe(200);
+    expect(initial.body.entries).toEqual([
+      expect.objectContaining({
+        id: key,
+        title: 'Library Search Track',
+        channel: 'Search Channel',
+        duration: 95,
+        downloadState: 'not_downloaded',
+        trackId: null,
+      }),
+    ]);
+
+    const firstJobId = await startImport(url, 'mp3_128');
+    const firstJob = await waitForJobStatus(firstJobId, ['completed', 'failed']);
+    expect(firstJob.status).toBe('completed');
+    const firstTrackId = firstJob.trackId!.toString();
+
+    const downloaded = await agent.get('/api/v1/tracks/search?q=library');
+    expect(downloaded.body.entries[0]).toMatchObject({
+      id: key,
+      downloadState: 'downloaded',
+      trackId: firstTrackId,
+    });
+
+    const blocked = await agent
+      .post('/api/v1/tracks/import')
+      .send({ url, preset: 'mp3_128' });
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error).toMatchObject({
+      code: 'TRACK_ALREADY_EXISTS',
+      details: { trackId: firstTrackId },
+    });
+    expect(await JobModel.countDocuments()).toBe(1);
+
+    const deleted = await agent.delete(`/api/v1/tracks/${firstTrackId}`);
+    expect(deleted.status).toBe(200);
+    expect(await TrackModel.countDocuments()).toBe(0);
+
+    const cloud = await agent.get('/api/v1/tracks/search?q=library');
+    expect(cloud.body.entries[0]).toMatchObject({
+      id: key,
+      downloadState: 'previously_downloaded',
+      trackId: null,
+    });
+
+    const secondJobId = await startImport(url, 'mp3_128');
+    const secondJob = await waitForJobStatus(secondJobId, ['completed', 'failed']);
+    expect(secondJob.status).toBe('completed');
+    expect(secondJob.trackId).not.toBeNull();
+    expect(secondJob.trackId!.toString()).not.toBe(firstTrackId);
+
+    const redownloaded = await agent.get('/api/v1/tracks/search?q=library');
+    expect(redownloaded.body.entries[0]).toMatchObject({
+      id: key,
+      downloadState: 'downloaded',
+      trackId: secondJob.trackId!.toString(),
+    });
+    expect(await DownloadHistoryModel.countDocuments()).toBe(1);
   });
 
   it('produces the expected output format/bitrate for every preset', async () => {

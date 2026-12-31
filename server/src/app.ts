@@ -22,7 +22,10 @@ import {
   createAuthRateLimiters,
   type AuthRateLimits,
 } from './services/auth/rateLimit.js';
-import { JobQueue } from './services/jobs/jobQueue.js';
+import {
+  IMPORT_DOWNLOAD_CONCURRENCY,
+  JobQueue,
+} from './services/jobs/jobQueue.js';
 import { createJobEventHub } from './services/jobs/sseHub.js';
 import { createImportJobHandler } from './services/media/importService.js';
 import { createPlaylistImportJobHandler } from './services/media/playlistImportService.js';
@@ -30,6 +33,7 @@ import {
   createImportRateLimiter,
   type ImportRateLimits,
 } from './services/media/rateLimit.js';
+import type { SearchConfig } from './services/media/search.js';
 import { createReconcileJobHandler } from './services/storage/reconcileService.js';
 import {
   createBulkSyncJobHandler,
@@ -57,6 +61,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
   const jobEventHub = createJobEventHub();
   const jobQueue = new JobQueue({
     concurrency: config.queueConcurrency,
+    typeConcurrency: { import_url: IMPORT_DOWNLOAD_CONCURRENCY },
     timeoutMs: config.importTimeoutMs,
     storageDir: config.storageDir,
     logger,
@@ -109,9 +114,10 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
       logger,
     }),
   );
+  const searchConfig: SearchConfig = { ytDlpBin: config.ytDlpBin };
   app.use(
     `${API_PREFIX}/tracks`,
-    createTracksRouter({ jobQueue, importRateLimiter, storageDir: config.storageDir }),
+    createTracksRouter({ jobQueue, importRateLimiter, storageDir: config.storageDir, searchConfig }),
   );
   app.use(`${API_PREFIX}/categories`, createCategoriesRouter());
   app.use(

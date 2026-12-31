@@ -32,6 +32,9 @@
   html {
     color-scheme: dark;
     background-color: var(--color-void);
+    scroll-behavior: smooth;
+    scroll-padding-top: 120px;
+    scroll-padding-bottom: 100px;
   }
 
   body {
@@ -291,4 +294,19 @@
 
 .uw-pulse-soft {
   animation: uw-pulse-soft 5s ease-in-out infinite;
+}
+
+.animate-slide-down {
+  animation: uw-slide-down 0.15s ease-out;
+}
+
+@keyframes uw-slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }

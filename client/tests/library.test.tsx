@@ -73,26 +73,29 @@ describe('library page', () => {
 
     const localItem = within(list).getByText('Local Signal').closest('li')!;
     expect(within(localItem).getByText('Local only')).toBeInTheDocument();
-    expect(within(localItem).getByRole('button', { name: /Push/ })).toBeInTheDocument();
-    expect(within(localItem).getByRole('button', { name: /Offload/ })).toBeInTheDocument();
-    expect(within(localItem).queryByRole('button', { name: /Pull/ })).not.toBeInTheDocument();
-    expect(within(localItem).getByRole('button', { name: /Delete/ })).toBeInTheDocument();
+    await user.click(within(localItem).getByRole('button', { name: 'Options for Local Signal' }));
+    expect(within(localItem).getByRole('menuitem', { name: /Push/ })).toBeInTheDocument();
+    expect(within(localItem).getByRole('menuitem', { name: /Offload/ })).toBeInTheDocument();
+    expect(within(localItem).queryByRole('menuitem', { name: /Pull/ })).not.toBeInTheDocument();
+    expect(within(localItem).getByRole('menuitem', { name: /Delete/ })).toBeInTheDocument();
     const localCover = within(localItem).getByAltText('Local Signal cover art');
     expect(localCover).toHaveAttribute('src', '/api/v1/tracks/t1/cover');
 
     const dbItem = within(list).getByText('DB Signal').closest('li')!;
     expect(within(dbItem).getByText('DB only')).toBeInTheDocument();
-    expect(within(dbItem).getByRole('button', { name: /Pull/ })).toBeInTheDocument();
-    expect(within(dbItem).queryByRole('button', { name: /Push/ })).not.toBeInTheDocument();
-    expect(within(dbItem).queryByRole('button', { name: /Offload/ })).not.toBeInTheDocument();
+    await user.click(within(dbItem).getByRole('button', { name: 'Options for DB Signal' }));
+    expect(within(dbItem).getByRole('menuitem', { name: /Pull/ })).toBeInTheDocument();
+    expect(within(dbItem).queryByRole('menuitem', { name: /Push/ })).not.toBeInTheDocument();
+    expect(within(dbItem).queryByRole('menuitem', { name: /Offload/ })).not.toBeInTheDocument();
     expect(within(dbItem).queryByAltText('DB Signal cover art')).not.toBeInTheDocument();
     expect(within(dbItem).getByRole('img', { name: 'DB Signal cover art' })).toBeInTheDocument();
 
     const syncedItem = within(list).getByText('Synced Signal').closest('li')!;
     expect(within(syncedItem).getByText('Synced')).toBeInTheDocument();
-    expect(within(syncedItem).getByRole('button', { name: /Offload/ })).toBeInTheDocument();
-    expect(within(syncedItem).queryByRole('button', { name: /Push/ })).not.toBeInTheDocument();
-    expect(within(syncedItem).queryByRole('button', { name: /Pull/ })).not.toBeInTheDocument();
+    await user.click(within(syncedItem).getByRole('button', { name: 'Options for Synced Signal' }));
+    expect(within(syncedItem).getByRole('menuitem', { name: /Offload/ })).toBeInTheDocument();
+    expect(within(syncedItem).queryByRole('menuitem', { name: /Push/ })).not.toBeInTheDocument();
+    expect(within(syncedItem).queryByRole('menuitem', { name: /Pull/ })).not.toBeInTheDocument();
 
     await user.click(within(localItem).getByRole('button', { name: 'Play Local Signal' }));
     const player = screen.getByRole('contentinfo', { name: 'Player' });
@@ -263,13 +266,15 @@ describe('library page', () => {
     await screen.findByText('Local Signal');
     const row = screen.getByText('Local Signal').closest('li')!;
 
-    await user.click(within(row).getByRole('button', { name: /Delete/ }));
+    await user.click(within(row).getByRole('button', { name: 'Options for Local Signal' }));
+    await user.click(within(row).getByRole('menuitem', { name: /Delete/ }));
     let dialog = screen.getByRole('dialog', { name: /Delete “Local Signal”\?/ });
     expect(dialog).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-    await user.click(within(row).getByRole('button', { name: /Delete/ }));
+    await user.click(within(row).getByRole('button', { name: 'Options for Local Signal' }));
+    await user.click(within(row).getByRole('menuitem', { name: /Delete/ }));
     dialog = screen.getByRole('dialog', { name: /Delete “Local Signal”\?/ });
     await user.click(within(dialog).getByRole('button', { name: 'Delete track' }));
 
@@ -312,7 +317,8 @@ describe('library page', () => {
     renderWithProviders(<AppRoutes />, { route: '/library' });
     await screen.findByText('Local Signal');
     const row = screen.getByText('Local Signal').closest('li')!;
-    await user.click(within(row).getByRole('button', { name: /Offload/ }));
+    await user.click(within(row).getByRole('button', { name: 'Options for Local Signal' }));
+    await user.click(within(row).getByRole('menuitem', { name: /Offload/ }));
 
     await waitFor(() => expect(sseOpened).toBe(true));
     expect(await screen.findByText('Offloading… 0%')).toBeInTheDocument();
@@ -334,7 +340,8 @@ describe('library page', () => {
 
     const updatedRow = screen.getByText('Local Signal').closest('li')!;
     expect(await within(updatedRow).findByText('DB only')).toBeInTheDocument();
-    expect(within(updatedRow).getByRole('button', { name: /Pull/ })).toBeInTheDocument();
+    await user.click(within(updatedRow).getByRole('button', { name: 'Options for Local Signal' }));
+    expect(within(updatedRow).getByRole('menuitem', { name: /Pull/ })).toBeInTheDocument();
     const notifications = screen.getByLabelText('Notifications');
     expect(within(notifications).getByText('Offloaded local files')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(

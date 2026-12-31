@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CategoryDTO } from '../../api/categories';
 import {
   tracksApi,
@@ -10,18 +10,20 @@ import {
 import { useJobStream } from '../../hooks/useJobStream';
 import { cx } from '../../lib/cx';
 import { getErrorMessage, isUnauthenticatedError } from '../../lib/errors';
-import { formatDuration, formatFileSize } from '../../lib/format';
+import { formatDuration } from '../../lib/format';
 import { enqueue, playTrack, type PlayerTrack } from '../../lib/player';
-import { availableStorageActions, STORAGE_ACTION_INFO, STORAGE_STATE_INFO } from '../../lib/storage';
+import { availableStorageActions, STORAGE_ACTION_INFO } from '../../lib/storage';
 import { CategoryPicker } from '../categories/CategoryPicker';
 import { ConfirmDialog } from '../ConfirmDialog';
-import { PlayIcon, QueueIcon, Spinner, TrashIcon } from '../icons';
+import { MoreIcon, PlayIcon, Spinner } from '../icons';
 import { useToasts } from '../ToastProvider';
-import { actionButtonClass, Button } from '../ui';
 import { StorageStateBadge } from './StorageStateBadge';
 import { TrackCover } from './TrackCover';
 
 export type LibraryView = 'list' | 'grid';
+
+const menuItemClass =
+  'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-rose-soft transition-colors hover:bg-white/[0.08] hover:text-ink disabled:cursor-not-allowed disabled:opacity-50';
 
 export function toPlayerTrack(track: TrackDTO): PlayerTrack {
   return {
@@ -34,14 +36,6 @@ export function toPlayerTrack(track: TrackDTO): PlayerTrack {
   };
 }
 
-function trackMeta(track: TrackDTO): string {
-  const parts: string[] = [track.format.toUpperCase()];
-  if (track.bitrateKbps) parts.push(`${track.bitrateKbps} kbps`);
-  if (track.durationSec > 0) parts.push(formatDuration(track.durationSec));
-  if (track.sizeBytes > 0) parts.push(formatFileSize(track.sizeBytes));
-  return parts.join(' · ');
-}
-
 export function TrackCard({
   track,
   allTracks,
@@ -49,6 +43,7 @@ export function TrackCard({
   view,
   highlighted = false,
   selected = false,
+  selectionActive = false,
   selectionDisabled = false,
   onSelectChange,
 }: {
@@ -58,6 +53,7 @@ export function TrackCard({
   view: LibraryView;
   highlighted?: boolean;
   selected?: boolean;
+  selectionActive?: boolean;
   selectionDisabled?: boolean;
   onSelectChange?: (selected: boolean) => void;
 }) {
@@ -71,6 +67,26 @@ export function TrackCard({
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [categoryPickerOpen, setCategoryPickerOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function handlePointerDown(event: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setMenuOpen(false);
+    }
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [menuOpen]);
 
   const job = useJobStream(activeJobId, {
     onCompleted() {
@@ -150,6 +166,7 @@ export function TrackCard({
       await tracksApi.remove(track.id);
       queryClient.removeQueries({ queryKey: trackKeys.detail(track.id), exact: true });
       void queryClient.invalidateQueries({ queryKey: trackKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ['search'] });
       pushToast({
         tone: 'success',
         title: 'Track deleted',
@@ -173,12 +190,9 @@ export function TrackCard({
 
   const categoryChips =
     selectedCategories.length > 0 ? (
-      <div className="mt-1.5 flex flex-wrap gap-1.5">
+      <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[0.66rem] font-medium text-muted/80">
         {selectedCategories.map((category) => (
-          <span
-            key={category.id}
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[0.68rem] font-semibold text-rose-soft/85"
-          >
+          <span key={category.id} className="inline-flex items-center gap-1">
             <span
               aria-hidden="true"
               className="h-1.5 w-1.5 rounded-full"
@@ -200,72 +214,119 @@ export function TrackCard({
     />
   ) : null;
 
-  const actionButtons = (
-    <>
+  const optionsMenu = (
+    <div ref={menuRef} className="relative shrink-0">
       <button
         type="button"
-        onClick={() => setCategoryPickerOpen(true)}
-        disabled={busy}
-        aria-label={`Edit categories for ${track.title}`}
-        title="Edit categories"
-        className={actionButtonClass}
+        onClick={() => setMenuOpen((open) => !open)}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        aria-label={`Options for ${track.title}`}
+        title="Track options"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-white/[0.07] hover:text-ink"
       >
-        Categories
+        <MoreIcon className="h-5 w-5" />
       </button>
-      {actions.map((action) => {
-        const info = STORAGE_ACTION_INFO[action];
-        return (
-          <Button
-            key={action}
+      {menuOpen ? (
+        <div
+          role="menu"
+          aria-label={`Options for ${track.title}`}
+          className="absolute top-full right-0 z-30 mt-1 w-48 rounded-xl border border-white/10 bg-[#1b0810] p-1.5 shadow-[0_18px_50px_-16px_rgba(0,0,0,0.95)]"
+        >
+          <button
             type="button"
-            size="sm"
-            variant="secondary"
-            pending={requestingAction === action}
-            disabled={busy}
-            title={info.title}
-            aria-label={`${info.label} “${track.title}”`}
-            onClick={() => void handleStorageAction(action)}
+            role="menuitem"
+            className={menuItemClass}
+            onClick={() => {
+              setMenuOpen(false);
+              enqueue(toPlayerTrack(track));
+            }}
           >
-            {info.label}
-          </Button>
-        );
-      })}
-      <button
-        type="button"
-        onClick={() => {
-          setDeleteError(null);
-          setDeleteOpen(true);
-        }}
-        disabled={busy}
-        aria-label={`Delete “${track.title}”`}
-        title="Delete track and stored files"
-        className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full border border-danger/25 bg-danger/5 px-3.5 py-1.5 text-xs font-semibold text-[#ffb4ad] transition-colors hover:border-danger/45 hover:bg-danger/15 disabled:cursor-not-allowed disabled:opacity-55"
-      >
-        <TrashIcon className="h-3.5 w-3.5" />
-        Delete
-      </button>
-    </>
+            Add to queue
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={busy}
+            aria-label={`Edit categories for ${track.title}`}
+            className={menuItemClass}
+            onClick={() => {
+              setMenuOpen(false);
+              setCategoryPickerOpen(true);
+            }}
+          >
+            Edit categories
+          </button>
+          {actions.map((action) => {
+            const info = STORAGE_ACTION_INFO[action];
+            return (
+              <button
+                key={action}
+                type="button"
+                role="menuitem"
+                disabled={busy}
+                title={info.title}
+                aria-label={`${info.label} “${track.title}”`}
+                className={menuItemClass}
+                onClick={() => {
+                  setMenuOpen(false);
+                  void handleStorageAction(action);
+                }}
+              >
+                {requestingAction === action ? <Spinner className="h-3.5 w-3.5" /> : null}
+                {info.label}
+              </button>
+            );
+          })}
+          <div className="my-1 h-px bg-white/[0.07]" />
+          <button
+            type="button"
+            role="menuitem"
+            disabled={busy}
+            aria-label={`Delete “${track.title}”`}
+            className={cx(menuItemClass, 'text-[#ffb4ad] hover:text-[#ffd0cb]')}
+            onClick={() => {
+              setMenuOpen(false);
+              setDeleteError(null);
+              setDeleteOpen(true);
+            }}
+          >
+            Delete
+          </button>
+        </div>
+      ) : null}
+    </div>
   );
 
+  const checklistVisible = selectionActive || selected;
   const selectControl = onSelectChange ? (
-    <input
-      type="checkbox"
-      checked={selected}
-      onChange={(event) => onSelectChange(event.target.checked)}
-      disabled={selectionDisabled}
-      aria-label={`Select ${track.title}`}
-      title={selected ? 'Deselect track' : 'Select track'}
-      className="h-4 w-4 shrink-0 cursor-pointer accent-ember disabled:cursor-not-allowed disabled:opacity-50"
-    />
+    <span
+      className={cx(
+        'inline-flex shrink-0 transition-opacity duration-150',
+        checklistVisible
+          ? 'opacity-100'
+          : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
+      )}
+    >
+      <input
+        type="checkbox"
+        checked={selected}
+        onChange={(event) => onSelectChange(event.target.checked)}
+        disabled={selectionDisabled}
+        aria-label={`Select ${track.title}`}
+        title={selected ? 'Deselect track' : 'Select track'}
+        className="h-4 w-4 shrink-0 cursor-pointer accent-ember disabled:cursor-not-allowed disabled:opacity-50"
+      />
+    </span>
   ) : null;
 
   const progressStatus =
     activeJobId && activeAction ? (
       <span
         role="status"
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-ember"
+        className="mt-1 inline-flex items-center gap-1.5 text-[0.68rem] font-medium text-ember"
       >
-        <Spinner className="h-3.5 w-3.5" />
+        <Spinner className="h-3 w-3" />
         {STORAGE_ACTION_INFO[activeAction].busyLabel} {job.progress}%
       </span>
     ) : null;
@@ -296,7 +357,7 @@ export function TrackCard({
       <li
         data-track-id={track.id}
         className={cx(
-          'group relative flex min-w-0 flex-col overflow-hidden rounded-[1.65rem] border bg-white/[0.035] p-3 shadow-[0_24px_60px_-34px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,255,255,0.08)] transition-colors',
+          'group relative flex min-w-0 flex-col rounded-[1.35rem] border bg-white/[0.03] p-3 transition-colors',
           selected
             ? 'border-ember/55 bg-ember/[0.07]'
             : highlighted
@@ -310,38 +371,41 @@ export function TrackCard({
               {selectControl}
             </span>
           ) : null}
-          <TrackCover track={track} className="aspect-square w-full rounded-[1.25rem]" />
+          <TrackCover track={track} className="aspect-square w-full rounded-[1.1rem]" />
           <button
             type="button"
             onClick={handlePlay}
             aria-label={`Play ${track.title}`}
             title="Play"
-            className="absolute right-3 bottom-3 inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-[linear-gradient(135deg,#ff6b8c,#d91e45_58%,#7c0b24)] text-white shadow-[0_12px_30px_-8px_rgba(255,61,105,0.8),inset_0_1px_0_rgba(255,255,255,0.35)] transition-[filter,transform] hover:scale-105 hover:brightness-110"
+            className="absolute right-3 bottom-3 inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-rose/20 text-ink backdrop-blur transition-colors hover:bg-rose/35"
           >
             <PlayIcon className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="mt-3 min-w-0 flex-1 px-1">
-          <div className="flex items-start justify-between gap-2">
-            <h3 className="line-clamp-2 font-display text-[0.95rem] font-semibold leading-snug tracking-[-0.02em] text-ink">
+        <div className="mt-2.5 min-w-0 flex-1 px-0.5">
+          <div className="flex items-start justify-between gap-1">
+            <h3 className="line-clamp-2 min-w-0 font-display text-[0.95rem] font-semibold leading-snug tracking-[-0.02em] text-ink">
               {track.title}
             </h3>
-            <StorageStateBadge state={track.storageState} className="mt-0.5 shrink-0" />
+            {optionsMenu}
           </div>
-          <p className="mt-1 truncate text-xs text-muted">
+          <p className="truncate text-xs text-muted">
             {track.artist}
             {track.album ? ` · ${track.album}` : ''}
           </p>
-          <p className="mt-1.5 text-[0.68rem] text-muted/70">{trackMeta(track)}</p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            <StorageStateBadge state={track.storageState} />
+            {track.durationSec > 0 ? (
+              <span className="text-[0.68rem] text-muted/70">
+                {formatDuration(track.durationSec)}
+              </span>
+            ) : null}
+          </div>
           {categoryChips}
-        </div>
-
-        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/[0.07] px-1 pt-3">
           {progressStatus}
-          {actionButtons}
           {actionError ? (
-            <p role="alert" className="w-full text-[0.7rem] leading-snug text-danger">
+            <p role="alert" className="mt-1.5 text-[0.7rem] leading-snug text-danger">
               {actionError}
             </p>
           ) : null}
@@ -356,7 +420,7 @@ export function TrackCard({
     <li
       data-track-id={track.id}
       className={cx(
-        'rounded-[1.55rem] border bg-white/[0.035] p-3.5 shadow-[0_20px_50px_-34px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,255,255,0.07)] transition-colors sm:p-4',
+        'group rounded-[1.25rem] border bg-white/[0.03] px-3 py-2.5 transition-colors sm:px-3.5 sm:py-3',
         selected
           ? 'border-ember/55 bg-ember/[0.07]'
           : highlighted
@@ -364,56 +428,43 @@ export function TrackCard({
             : 'border-white/10 hover:border-rose/25',
       )}
     >
-      <div className="flex items-start gap-3.5 sm:items-center sm:gap-4">
+      <div className="flex items-center gap-3">
         {selectControl}
-        <TrackCover track={track} className="h-16 w-16 sm:h-[4.5rem] sm:w-[4.5rem]" />
+        <TrackCover track={track} className="h-12 w-12 sm:h-14 sm:w-14" />
 
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="min-w-0 truncate font-display text-[0.98rem] font-semibold tracking-[-0.02em] text-ink">
+          <div className="flex min-w-0 items-center gap-2">
+            <h3 className="min-w-0 truncate font-display text-[0.95rem] font-semibold tracking-[-0.02em] text-ink">
               {track.title}
             </h3>
-            <StorageStateBadge state={track.storageState} />
+            <StorageStateBadge state={track.storageState} className="shrink-0" />
           </div>
-          <p className="mt-1 truncate text-sm text-muted">
+          <p className="mt-0.5 truncate text-xs text-muted">
             {track.artist}
             {track.album ? ` · ${track.album}` : ''}
-          </p>
-          <p className="mt-1.5 text-[0.7rem] text-muted/70">{trackMeta(track)}</p>
-          <p className="mt-1 text-[0.68rem] text-muted/55">
-            {STORAGE_STATE_INFO[track.storageState].description}
+            {track.durationSec > 0 ? ` · ${formatDuration(track.durationSec)}` : ''}
           </p>
           {categoryChips}
+          {progressStatus}
+          {actionError ? (
+            <p role="alert" className="mt-1 text-[0.68rem] leading-snug text-danger">
+              {actionError}
+            </p>
+          ) : null}
         </div>
 
-        <button
-          type="button"
-          onClick={handlePlay}
-          aria-label={`Play ${track.title}`}
-          title="Play"
-          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/18 bg-[linear-gradient(135deg,#ff6b8c,#d91e45_58%,#7c0b24)] text-white shadow-[0_12px_28px_-10px_rgba(255,61,105,0.75),inset_0_1px_0_rgba(255,255,255,0.35)] transition-[filter,transform] hover:scale-105 hover:brightness-110"
-        >
-          <PlayIcon className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          onClick={() => enqueue(toPlayerTrack(track))}
-          aria-label={`Add ${track.title} to queue`}
-          title="Add to queue"
-          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/18 bg-[linear-gradient(135deg,#ff6b8c,#d91e45_58%,#7c0b24)] text-white shadow-[0_12px_28px_-10px_rgba(255,61,105,0.75),inset_0_1px_0_rgba(255,255,255,0.35)] transition-[filter,transform] hover:scale-105 hover:brightness-110"
-        >
-          <QueueIcon className="h-4 w-4" />
-        </button>
-      </div>
-
-      <div className="mt-3.5 flex flex-wrap items-center gap-1.5 border-t border-white/[0.07] pt-3">
-        {progressStatus}
-        {actionButtons}
-        {actionError ? (
-          <p role="alert" className="w-full text-xs leading-snug text-danger">
-            {actionError}
-          </p>
-        ) : null}
+        <div className="flex shrink-0 items-center gap-1">
+          {optionsMenu}
+          <button
+            type="button"
+            onClick={handlePlay}
+            aria-label={`Play ${track.title}`}
+            title="Play"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-rose/15 text-rose-soft transition-colors hover:bg-rose/25 hover:text-ink"
+          >
+            <PlayIcon className="h-4 w-4" />
+          </button>
+        </div>
       </div>
       {deleteDialog}
       {categoryPicker}

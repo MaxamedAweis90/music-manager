@@ -4,7 +4,11 @@ import {
   MEDIA_PRESET_SPECS,
   MEDIA_PRESETS,
 } from '../src/services/media/presets.js';
-import { isValidYouTubeUrl, normalizeYouTubeUrl } from '../src/services/media/url.js';
+import {
+  isValidYouTubeUrl,
+  normalizeYouTubeUrl,
+  youtubeSourceIdFromUrl,
+} from '../src/services/media/url.js';
 import { serializeJobEvent } from '../src/services/jobs/sseHub.js';
 
 describe('YouTube URL allowlist', () => {
@@ -18,6 +22,19 @@ describe('YouTube URL allowlist', () => {
   ])('accepts %s', (input, expected) => {
     expect(isValidYouTubeUrl(input)).toBe(true);
     expect(normalizeYouTubeUrl(input)).toBe(expected);
+  });
+
+  it.each([
+    ['https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'dQw4w9WgXcQ'],
+    ['https://music.youtube.com/watch?v=abc_123-XYZ', 'abc_123-XYZ'],
+    ['https://youtu.be/dQw4w9WgXcQ?t=42', 'dQw4w9WgXcQ'],
+    ['https://www.youtube.com/shorts/shortId123', 'shortId123'],
+    ['https://www.youtube.com/embed/embedId123', 'embedId123'],
+    ['https://www.youtube.com/watch?v=bad%20id', null],
+    ['https://example.com/watch?v=dQw4w9WgXcQ', null],
+    ['not a url', null],
+  ])('extracts source id from %s', (input, expected) => {
+    expect(youtubeSourceIdFromUrl(input)).toBe(expected);
   });
 
   it.each([

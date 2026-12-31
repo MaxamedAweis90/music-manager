@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { useSmoothScroll } from '../hooks/useSmoothScroll';
 import { Button } from './ui';
 
 export interface ConfirmDialogProps {
@@ -27,11 +28,17 @@ export function ConfirmDialog({
   onCancel,
 }: ConfirmDialogProps) {
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = `confirm-dialog-title-${title.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
+  const scrollTo = useSmoothScroll();
 
   useEffect(() => {
     if (!open) return;
     cancelRef.current?.focus();
+    // Scroll dialog into view
+    requestAnimationFrame(() => {
+      scrollTo(dialogRef.current);
+    });
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !pending) {
         event.preventDefault();
@@ -40,13 +47,14 @@ export function ConfirmDialog({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, pending, onCancel]);
+  }, [open, pending, onCancel, scrollTo]);
 
   if (!open) return null;
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

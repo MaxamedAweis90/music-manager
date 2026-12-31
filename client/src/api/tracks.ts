@@ -71,6 +71,29 @@ export interface ImportTrackInput {
   preset: ImportPreset;
 }
 
+export const SEARCH_DOWNLOAD_STATES = [
+  'not_downloaded',
+  'downloaded',
+  'previously_downloaded',
+] as const;
+export type SearchDownloadState = (typeof SEARCH_DOWNLOAD_STATES)[number];
+
+export interface SearchResultEntry {
+  id: string;
+  title: string;
+  channel: string;
+  channelId: string;
+  duration: number;
+  thumbnail: string;
+  url: string;
+  downloadState?: SearchDownloadState;
+  trackId?: string | null;
+}
+
+export interface SearchResult {
+  entries: SearchResultEntry[];
+}
+
 export interface UpdateTrackInput {
   title?: string;
   artist?: string;
@@ -170,5 +193,11 @@ export const tracksApi = {
 
   streamUrl(id: string): string {
     return apiUrl(`/tracks/${encodeURIComponent(id)}/stream`);
+  },
+
+  search(query: string, signal?: AbortSignal): Promise<SearchResult> {
+    const search = new URLSearchParams();
+    search.set('q', query);
+    return apiRequest<SearchResult>(`/tracks/search?${search.toString()}`, { signal });
   },
 };

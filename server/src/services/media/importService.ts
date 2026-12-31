@@ -8,6 +8,7 @@ import type { AppConfig } from '../../config/env.js';
 import { AppError } from '../../errors/AppError.js';
 import { TrackModel } from '../../models/Track.js';
 import type { JobHandler, ReportableJobStage } from '../jobs/jobQueue.js';
+import { recordDownload } from './downloadHistory.js';
 import {
   isCopyCompatible,
   MEDIA_PRESETS,
@@ -32,6 +33,7 @@ const COVER_SCALE_FILTER =
 const importPayloadSchema = z.object({
   url: youtubeUrlSchema,
   preset: z.enum(MEDIA_PRESETS),
+  sourceId: z.string().trim().min(1).max(64).optional(),
 });
 
 const rawMetadataSchema = z
@@ -547,6 +549,10 @@ async function convertCoverToWebp(
   return outputPath;
 }
 
+// Guards against two concurrent import jobs for the same source in one
+// process (for example, before either has committed its Track document).
+const activeSourceImports = new Set<string>();
+
 export function createImportJobHandler(deps: { config: AppConfig }): JobHandler {
   const { config } = deps;
 
@@ -565,6 +571,7 @@ export function createImportJobHandler(deps: { config: AppConfig }): JobHandler 
     let committedAudioPath: string | null = null;
     let committedCoverPath: string | null = null;
     let committed = false;
+    let reservedSourceId: string | null = null;
 
     let progressChain: Promise<void> = Promise.resolve();
     const queueProgress = (stage: ReportableJobStage, percent: number): void => {
@@ -580,6 +587,28 @@ export function createImportJobHandler(deps: { config: AppConfig }): JobHandler 
       await report('downloading', 0, 'Fetching video metadata');
       const metadata = await fetchMetadata(config, url, signal);
       throwIfAborted(signal);
+
+      const existing = await TrackModel.findOne({ sourceId: metadata.sourceId })
+        .select({ _id: 1 })
+        .lean()
+        .exec();
+      if (existing) {
+        throw new AppError(
+          409,
+          'TRACK_ALREADY_EXISTS',
+          'This track is already in your library',
+          { trackId: existing._id.toString() },
+        );
+      }
+      if (activeSourceImports.has(metadata.sourceId)) {
+        throw new AppError(
+          409,
+          'IMPORT_IN_PROGRESS',
+          'This track is already being downloaded',
+        );
+      }
+      activeSourceImports.add(metadata.sourceId);
+      reservedSourceId = metadata.sourceId;
 
       const source = await downloadAudio(config, url, tmpDir, signal, (percent) => {
         queueProgress('downloading', percent);
@@ -674,6 +703,7 @@ export function createImportJobHandler(deps: { config: AppConfig }): JobHandler 
         storageState: 'local_only',
         categoryIds: [],
       });
+      await recordDownload(metadata.sourceId, metadata.title);
       committed = true;
 
       const trackIdString = trackId.toString();
@@ -690,6 +720,7 @@ export function createImportJobHandler(deps: { config: AppConfig }): JobHandler 
       }
       throw error;
     } finally {
+      if (reservedSourceId) activeSourceImports.delete(reservedSourceId);
       await progressChain.catch(() => undefined);
       await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => undefined);
     }

@@ -555,18 +555,9 @@ export default function LibraryPage() {
         {tracks.length > 0 || bulkJobId ? (
           <section
             aria-label="Bulk storage"
-            className="uw-glass rounded-[1.75rem] p-4 sm:p-5"
+            className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3"
           >
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="font-display text-lg font-semibold tracking-[-0.025em] text-ink">
-                  Bulk storage
-                </h2>
-                <p className="mt-1 max-w-xl text-xs leading-relaxed text-muted">
-                  Select tracks below to push, pull, or offload them together as a
-                  background job.
-                </p>
-              </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <label className="inline-flex items-center gap-2 text-xs font-semibold text-muted">
                 <input
                   type="checkbox"
@@ -576,37 +567,36 @@ export default function LibraryPage() {
                   aria-label="Select all loaded tracks"
                   className="h-4 w-4 cursor-pointer accent-ember disabled:cursor-not-allowed disabled:opacity-50"
                 />
-                Select all loaded
+                Select all
               </label>
-            </div>
-
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span className="mr-1 text-xs font-semibold text-rose-soft/90">
+              <span className="text-xs font-semibold text-rose-soft/90">
                 {selectedTrackIds.length} selected
               </span>
-              {STORAGE_ACTIONS.map((action) => (
-                <Button
-                  key={action}
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  pending={bulkRequestPending === action}
-                  disabled={selectedTrackIds.length === 0 || bulkBusy}
-                  title={STORAGE_ACTION_INFO[action].title}
-                  onClick={() => void handleBulkAction(action)}
-                >
-                  {STORAGE_ACTION_INFO[action].label} selected
-                </Button>
-              ))}
               {selectedTrackIds.length > 0 ? (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={bulkBusy}
-                  onClick={() => setSelectedIds(new Set())}
-                >
-                  Clear selection
-                </Button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {STORAGE_ACTIONS.map((action) => (
+                    <Button
+                      key={action}
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      pending={bulkRequestPending === action}
+                      disabled={selectedTrackIds.length === 0 || bulkBusy}
+                      title={STORAGE_ACTION_INFO[action].title}
+                      onClick={() => void handleBulkAction(action)}
+                    >
+                      {STORAGE_ACTION_INFO[action].label} selected
+                    </Button>
+                  ))}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={bulkBusy}
+                    onClick={() => setSelectedIds(new Set())}
+                  >
+                    Clear selection
+                  </Button>
+                </div>
               ) : null}
             </div>
 
@@ -638,14 +628,12 @@ export default function LibraryPage() {
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={bulkJob.progress}
-                  className="h-2.5 overflow-hidden rounded-full border border-white/10 bg-white/[0.06]"
+                  className="h-2 overflow-hidden rounded-full border border-white/10 bg-white/[0.06]"
                 >
                   <div
                     className={cx(
                       'h-full rounded-full transition-[width] duration-300',
-                      bulkJob.status === 'failed'
-                        ? 'bg-danger'
-                        : 'bg-gradient-to-r from-ember via-rose to-crimson',
+                      bulkJob.status === 'failed' ? 'bg-danger' : 'bg-rose',
                     )}
                     style={{ width: `${Math.max(0, Math.min(100, bulkJob.progress))}%` }}
                   />
@@ -769,6 +757,7 @@ export default function LibraryPage() {
                   view={view}
                   highlighted={highlightedTrackId === track.id}
                   selected={selectedIds.has(track.id)}
+                  selectionActive={selectedTrackIds.length > 0}
                   selectionDisabled={bulkBusy}
                   onSelectChange={(checked) => toggleTrackSelection(track.id, checked)}
                 />

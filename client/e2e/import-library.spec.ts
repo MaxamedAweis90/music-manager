@@ -243,11 +243,13 @@ test('imports a fixture track, opens it in the library, and offloads it to GridF
   await expect(row).toBeVisible();
   await expect(row.getByText('Fixture Signal')).toBeVisible();
   await expect(row.getByText('Local only')).toBeVisible();
-  await expect(row.getByRole('button', { name: /Push/ })).toBeVisible();
+  await row.getByRole('button', { name: `Options for Fixture Signal` }).click();
+  await expect(row.getByRole('menuitem', { name: /Push/ })).toBeVisible();
 
-  await row.getByRole('button', { name: /Offload/ }).click();
+  await row.getByRole('menuitem', { name: /Offload/ }).click();
   await expect(row.getByText('DB only')).toBeVisible();
-  await expect(row.getByRole('button', { name: /Pull/ })).toBeVisible();
+  await row.getByRole('button', { name: `Options for Fixture Signal` }).click();
+  await expect(row.getByRole('menuitem', { name: /Pull/ })).toBeVisible();
   await expect(page.getByText('Offloaded local files')).toBeVisible();
   expect(api.getStorageState()).toBe('db_only');
 

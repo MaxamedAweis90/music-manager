@@ -84,8 +84,9 @@ describe('library categories', () => {
     expect(await screen.findByText('Local Signal')).toBeInTheDocument();
     expect(screen.getByText('Local Signal').closest('li')).toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: 'Options for Local Signal' }));
     await user.click(
-      screen.getByRole('button', { name: 'Edit categories for Local Signal' }),
+      screen.getByRole('menuitem', { name: 'Edit categories for Local Signal' }),
     );
     const dialog = screen.getByRole('dialog', { name: 'Categories for Local Signal' });
     expect(within(dialog).getByRole('checkbox', { name: 'Focus' })).not.toBeChecked();

@@ -54,8 +54,12 @@ export interface JobHandlerResult {
 
 export type JobHandler = (context: JobHandlerContext) => Promise<JobHandlerResult>;
 
+export const IMPORT_DOWNLOAD_CONCURRENCY = 3;
+
 export interface JobQueueDeps {
   concurrency: number;
+  /** Optional per-type concurrency override (others use `concurrency`). */
+  typeConcurrency?: Partial<Record<JobType, number>>;
   timeoutMs: number;
   storageDir: string;
   logger: Logger;
@@ -64,11 +68,17 @@ export interface JobQueueDeps {
 }
 
 interface ActiveJob {
+  type: JobType;
   controller: AbortController;
   timeout: NodeJS.Timeout | null;
   timedOut: boolean;
   cancelled: boolean;
   promise: Promise<void>;
+}
+
+interface PendingJob {
+  jobId: string;
+  type: JobType;
 }
 
 function toJobError(error: unknown): JobError {
@@ -85,19 +95,26 @@ export class JobQueue {
   readonly ready: Promise<void>;
 
   private readonly concurrency: number;
+  private readonly totalConcurrency: number;
+  private readonly typeConcurrency: Partial<Record<JobType, number>>;
   private readonly timeoutMs: number;
   private readonly storageDir: string;
   private readonly logger: Logger;
   private readonly hub: JobEventHub;
   private readonly handlers: Partial<Record<JobType, JobHandler>>;
 
-  private readonly pending: string[] = [];
+  private readonly pending: PendingJob[] = [];
   private readonly active = new Map<string, ActiveJob>();
   private stopped = false;
   private stopPromise: Promise<void> | null = null;
 
   constructor(deps: JobQueueDeps) {
     this.concurrency = deps.concurrency;
+    this.typeConcurrency = { ...(deps.typeConcurrency ?? {}) };
+    const overrideLimits = Object.values(this.typeConcurrency).filter(
+      (value): value is number => typeof value === 'number' && value > 0,
+    );
+    this.totalConcurrency = Math.max(this.concurrency, ...overrideLimits);
     this.timeoutMs = deps.timeoutMs;
     this.storageDir = deps.storageDir;
     this.logger = deps.logger;
@@ -116,7 +133,7 @@ export class JobQueue {
       .sort({ createdAt: 1, _id: 1 })
       .exec();
     for (const job of queued) {
-      this.pending.push(job._id.toString());
+      this.pending.push({ jobId: job._id.toString(), type: job.type });
     }
     this.schedule();
   }
@@ -164,33 +181,56 @@ export class JobQueue {
     });
     const jobId = job._id.toString();
     this.hub.publish({ type: 'queued', jobId, stage: 'queued', progress: 0 });
-    this.pending.push(jobId);
+    this.pending.push({ jobId, type });
     this.schedule();
     return { jobId };
   }
 
+  private activeCountOfType(type: JobType): number {
+    let count = 0;
+    for (const active of this.active.values()) {
+      if (active.type === type) count += 1;
+    }
+    return count;
+  }
+
+  private startJob(jobId: string, type: JobType): void {
+    const controller = new AbortController();
+    const entry: ActiveJob = {
+      type,
+      controller,
+      timeout: null,
+      timedOut: false,
+      cancelled: false,
+      promise: Promise.resolve(),
+    };
+    const rawPromise = this.runJob(jobId, entry);
+    entry.promise = rawPromise
+      .catch((error: unknown) => {
+        this.logger.error({ err: error, jobId }, 'Job runner failed unexpectedly');
+      })
+      .finally(() => {
+        this.active.delete(jobId);
+        this.schedule();
+      });
+    this.active.set(jobId, entry);
+  }
+
   private schedule(): void {
     if (this.stopped) return;
-    while (this.active.size < this.concurrency && this.pending.length > 0) {
-      const jobId = this.pending.shift()!;
-      const controller = new AbortController();
-      const entry: ActiveJob = {
-        controller,
-        timeout: null,
-        timedOut: false,
-        cancelled: false,
-        promise: Promise.resolve(),
-      };
-      const rawPromise = this.runJob(jobId, entry);
-      entry.promise = rawPromise
-        .catch((error: unknown) => {
-          this.logger.error({ err: error, jobId }, 'Job runner failed unexpectedly');
-        })
-        .finally(() => {
-          this.active.delete(jobId);
-          this.schedule();
-        });
-      this.active.set(jobId, entry);
+    let startedAny = true;
+    while (startedAny) {
+      startedAny = false;
+      if (this.active.size >= this.totalConcurrency) return;
+      for (let index = 0; index < this.pending.length; index += 1) {
+        const item = this.pending[index]!;
+        const typeLimit = this.typeConcurrency[item.type] ?? this.concurrency;
+        if (this.activeCountOfType(item.type) >= typeLimit) continue;
+        this.pending.splice(index, 1);
+        this.startJob(item.jobId, item.type);
+        startedAny = true;
+        break;
+      }
     }
   }
 
@@ -296,6 +336,7 @@ export class JobQueue {
       const onParentAbort = (): void => childController.abort();
       entry.controller.signal.addEventListener('abort', onParentAbort, { once: true });
       const childEntry: ActiveJob = {
+        type: childType,
         controller: childController,
         timeout: null,
         timedOut: false,
@@ -432,7 +473,7 @@ export class JobQueue {
     ).exec();
 
     if (cancelledQueued) {
-      const index = this.pending.indexOf(jobId);
+      const index = this.pending.findIndex((item) => item.jobId === jobId);
       if (index >= 0) this.pending.splice(index, 1);
       this.publishFailed(
         jobId,

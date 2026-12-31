@@ -25,6 +25,15 @@ export interface FakePlaylistEntryConfig {
   title?: string;
 }
 
+export interface FakeSearchEntryConfig {
+  id: string;
+  title?: string;
+  channel?: string;
+  channelId?: string;
+  duration?: number;
+  thumbnail?: string | null;
+}
+
 export interface FakePlaylistConfig {
   mode?: 'normal' | 'fail' | 'invalid' | 'empty' | 'hang';
   title?: string;
@@ -49,6 +58,7 @@ export interface FakeMediaEnv {
   logPath: string;
   setVideos: (videos: Record<string, FakeVideoConfig>) => Promise<void>;
   setPlaylists: (playlists: Record<string, FakePlaylistConfig>) => Promise<void>;
+  setSearchResults: (entries: FakeSearchEntryConfig[]) => Promise<void>;
   setYtDlp: (config: FakeYtDlpConfig) => Promise<void>;
   resetLog: () => Promise<void>;
   readLog: () => Promise<string[][]>;
@@ -120,6 +130,24 @@ async function main() {
   }
 
   const url = [...args].reverse().find((arg) => arg.startsWith('http://') || arg.startsWith('https://')) ?? '';
+
+  if (args.some((arg) => arg.startsWith('ytsearch')) && args.includes('--dump-single-json')) {
+    const configured = (control.search && control.search.entries) || [];
+    const entries = configured.map((entry) => ({
+      id: entry.id,
+      title: entry.title || 'Fake Search Result',
+      channel: entry.channel || 'Fake Channel',
+      channel_id: entry.channelId || 'UCfake',
+      duration: entry.duration === undefined ? 180 : entry.duration,
+      thumbnails: entry.thumbnail
+        ? [{ url: entry.thumbnail, width: 320, height: 180 }]
+        : [],
+      webpage_url: 'https://www.youtube.com/watch?v=' + entry.id,
+      url: 'https://www.youtube.com/watch?v=' + entry.id,
+    }));
+    process.stdout.write(JSON.stringify({ entries }) + '\n');
+    return;
+  }
 
   if (args.includes('--flat-playlist') && args.includes('--dump-single-json')) {
     let playlistKey = 'default';
@@ -318,6 +346,7 @@ export async function createFakeMediaEnv(): Promise<FakeMediaEnv> {
     coverUrl,
     videos: {} as Record<string, FakeVideoConfig>,
     playlists: {} as Record<string, FakePlaylistConfig>,
+    search: { entries: [] as FakeSearchEntryConfig[] },
     ytDlp: {} as FakeYtDlpConfig,
   };
   const writeControl = async (): Promise<void> => {
@@ -338,6 +367,10 @@ export async function createFakeMediaEnv(): Promise<FakeMediaEnv> {
     },
     setPlaylists: async (playlists) => {
       control.playlists = playlists;
+      await writeControl();
+    },
+    setSearchResults: async (entries) => {
+      control.search = { entries };
       await writeControl();
     },
     setYtDlp: async (config) => {

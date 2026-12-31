@@ -93,10 +93,16 @@ button. The mini-player expands into a full player with a circular cover disc, l
 available, a playlist queue switchable between list/grid views, and a disc-only mode.
 Decorative motion respects `prefers-reduced-motion`.
 
-**Import & Library (Phase 8):** the Import page accepts a YouTube URL, offers the five
-quality presets with short descriptions, submits `POST /tracks/import`, and follows the
-job over the authenticated SSE stream (`queued → downloading → transcoding →
-completed/failed`) with a link to the new track. The Library page uses TanStack Query
+**Import & Library (Phase 8):** the Import page searches YouTube and shows each result’s
+download state: never-downloaded results use the download icon, tracks already in the
+library show as **Downloaded** with quality options hidden, and tracks downloaded before
+then deleted show an App Store-style cloud icon to download again. Choosing a quality
+collapses the options panel and turns that result’s button into a live progress state;
+multiple downloads can run at once (up to **3 concurrent** `import_url` jobs, extras wait
+queued) and each follows the authenticated SSE stream (`queued → downloading →
+transcoding → completed/failed`) with a link to the new track. Duplicate imports of the
+same YouTube source are rejected while it is in the library or already downloading. The
+Library page uses TanStack Query
 infinite pagination with debounced search (`q`), storage-state filters, list/grid views,
 cover thumbnails, empty/loading/error states, and cursor **Load more**. Each track row has
 playback preview controls (backed by the Phase 9 audio engine), legal storage actions (Push/Offload for `local_only`, Offload for `synced`, Pull for

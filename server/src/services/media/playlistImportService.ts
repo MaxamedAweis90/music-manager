@@ -311,7 +311,11 @@ export function createPlaylistImportJobHandler(deps: { config: AppConfig }): Job
         Math.round((position / total) * 100),
         `Importing ${position + 1} of ${total}: ${resolved.title}`,
       );
-      const child = await runChild('import_url', { url: resolved.url, preset });
+      const child = await runChild('import_url', {
+        url: resolved.url,
+        preset,
+        ...(resolved.sourceId ? { sourceId: resolved.sourceId } : {}),
+      });
       if (child.status === 'completed' && child.trackId) {
         imported += 1;
         importedTrackIds.push(child.trackId);
