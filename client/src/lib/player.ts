@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { PlaybackSessionSnapshot } from '../api/player';
 
 export interface PlayerTrack {
   id: string;
@@ -58,6 +59,7 @@ export interface PlayerActions {
   setDuration: (duration: number) => void;
   setBuffered: (buffered: number) => void;
   setError: (error: string | null) => void;
+  cyclePlaybackMode: () => void;
   toggleRepeatOne: () => void;
   togglePlaylistLoop: () => void;
   toggleRepeat: () => void;
@@ -66,6 +68,8 @@ export interface PlayerActions {
   reorderQueue: (from: number, to: number) => void;
   removeFromQueue: (indexOrId: number | string) => void;
   clearQueue: () => void;
+  /** Restores a saved playback session in a paused state (never auto-plays). */
+  restoreSession: (snapshot: PlaybackSessionSnapshot) => void;
   /** Mini player actions */
   setMini: (isMini: boolean) => void;
   toggleMini: () => void;
@@ -77,8 +81,18 @@ export type PlayerStore = PlayerState & PlayerActions;
 export const PLAYER_STORAGE_KEY = 'ugaaswave:player:track';
 export const PLAYER_QUEUE_STORAGE_KEY = 'ugaaswave:player:queue';
 export const PLAYER_QUEUE_KIND_STORAGE_KEY = 'ugaaswave:player:queueKind';
+export const PLAYER_POSITION_STORAGE_KEY = 'ugaaswave:player:position';
 
 const DEFAULT_VOLUME = 0.8;
+const LOCAL_POSITION_THROTTLE_MS = 1000;
+
+export interface StoredPlaybackPosition {
+  currentTime: number;
+  duration: number;
+  updatedAt: number;
+}
+
+let lastPositionWriteAt = 0;
 
 function parseTrack(value: unknown): PlayerTrack | null {
   if (typeof value !== 'object' || value === null) return null;
@@ -138,7 +152,72 @@ function readStoredQueue(): PlayerTrack[] {
 }
 
 function readStoredQueueKind(): QueueKind {
-  return readStorage(PLAYER_QUEUE_KIND_STORAGE_KEY) === 'playlist' ? 'playlist' : 'tracks';
+  try {
+    if (typeof window === 'undefined') return 'tracks';
+    const raw = window.localStorage.getItem(PLAYER_QUEUE_KIND_STORAGE_KEY);
+    if (!raw) return 'tracks';
+    if (raw === 'playlist') return 'playlist';
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed === 'playlist' ? 'playlist' : 'tracks';
+  } catch {
+    return 'tracks';
+  }
+}
+
+function parseStoredPosition(value: unknown): StoredPlaybackPosition | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const record = value as Record<string, unknown>;
+  if (
+    typeof record.currentTime !== 'number' ||
+    !Number.isFinite(record.currentTime) ||
+    record.currentTime < 0
+  ) {
+    return null;
+  }
+  const duration =
+    typeof record.duration === 'number' && Number.isFinite(record.duration) && record.duration > 0
+      ? record.duration
+      : 0;
+  const updatedAt =
+    typeof record.updatedAt === 'number' && Number.isFinite(record.updatedAt)
+      ? record.updatedAt
+      : 0;
+  return { currentTime: record.currentTime, duration, updatedAt };
+}
+
+export function readStoredPlaybackPosition(): StoredPlaybackPosition | null {
+  return parseStoredPosition(readStorage(PLAYER_POSITION_STORAGE_KEY));
+}
+
+function writeStoredPosition(
+  currentTime: number,
+  duration: number,
+  options: { force?: boolean } = {},
+): void {
+  try {
+    if (typeof window === 'undefined') return;
+    if (!Number.isFinite(currentTime) || currentTime < 0) return;
+    const now = Date.now();
+    if (!options.force && now - lastPositionWriteAt < LOCAL_POSITION_THROTTLE_MS) return;
+    lastPositionWriteAt = now;
+    const position: StoredPlaybackPosition = {
+      currentTime,
+      duration: Number.isFinite(duration) && duration > 0 ? duration : 0,
+      updatedAt: now,
+    };
+    window.localStorage.setItem(PLAYER_POSITION_STORAGE_KEY, JSON.stringify(position));
+  } catch {
+    // Ignore storage errors; playback still works without resume position.
+  }
+}
+
+/** Forces the local resume position to be written (used when a tab is hidden). */
+export function persistLocalPlaybackPosition(
+  currentTime: number,
+  duration: number,
+  force = false,
+): void {
+  writeStoredPosition(currentTime, duration, { force });
 }
 
 function withTrack(queue: PlayerTrack[], track: PlayerTrack): PlayerTrack[] {
@@ -173,14 +252,24 @@ function loadInitialState(): PlayerState {
   if (!track) return defaultState();
   const storedQueue = readStoredQueue();
   const queue = storedQueue.length > 0 ? withTrack(storedQueue, track) : [track];
+  const storedPosition = readStoredPlaybackPosition();
+  const duration =
+    storedPosition && storedPosition.duration > 0
+      ? storedPosition.duration
+      : track.durationSec ?? 0;
+  const currentTime =
+    storedPosition && duration > 0
+      ? clamp(storedPosition.currentTime, 0, duration)
+      : storedPosition?.currentTime ?? 0;
   return {
     ...defaultState(),
     track,
     queue,
     queueKind: readStoredQueueKind(),
     currentIndex: queue.findIndex((item) => item.id === track.id),
-    isPlaying: true,
-    duration: track.durationSec ?? 0,
+    isPlaying: false,
+    currentTime,
+    duration,
   };
 }
 
@@ -195,12 +284,13 @@ function persist(
       window.localStorage.setItem(PLAYER_STORAGE_KEY, JSON.stringify(track));
       window.localStorage.setItem(PLAYER_QUEUE_STORAGE_KEY, JSON.stringify(queue));
       if (queueKind) {
-        window.localStorage.setItem(PLAYER_QUEUE_KIND_STORAGE_KEY, queueKind);
+        window.localStorage.setItem(PLAYER_QUEUE_KIND_STORAGE_KEY, JSON.stringify(queueKind));
       }
     } else {
       window.localStorage.removeItem(PLAYER_STORAGE_KEY);
       window.localStorage.removeItem(PLAYER_QUEUE_STORAGE_KEY);
       window.localStorage.removeItem(PLAYER_QUEUE_KIND_STORAGE_KEY);
+      window.localStorage.removeItem(PLAYER_POSITION_STORAGE_KEY);
     }
   } catch {
     // Playback still works for this session if storage is unavailable.
@@ -208,14 +298,31 @@ function persist(
 }
 
 function clearStoredPlayer(): void {
+  lastPositionWriteAt = 0;
   try {
     if (typeof window === 'undefined') return;
     window.localStorage.removeItem(PLAYER_STORAGE_KEY);
     window.localStorage.removeItem(PLAYER_QUEUE_STORAGE_KEY);
     window.localStorage.removeItem(PLAYER_QUEUE_KIND_STORAGE_KEY);
+    window.localStorage.removeItem(PLAYER_POSITION_STORAGE_KEY);
   } catch {
     // Ignore storage failures when stopping.
   }
+}
+
+export function currentPlaybackSnapshot(state: PlayerState): PlaybackSessionSnapshot | null {
+  if (!state.track || !state.queue.some((item) => item.id === state.track?.id)) return null;
+  return {
+    track: state.track,
+    queue: state.queue,
+    queueKind: state.queueKind,
+    currentTime: state.currentTime,
+    duration: state.duration > 0 ? state.duration : state.track.durationSec ?? 0,
+    volume: state.volume,
+    muted: state.muted,
+    repeat: state.repeat,
+    shuffle: state.shuffle,
+  };
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -273,6 +380,7 @@ export const usePlayerStore = create<PlayerStore>()((set, get) => {
         playToken: state.playToken + 1,
       }));
       persist(normalizedTrack, queue, queueKind);
+      writeStoredPosition(0, normalizedTrack.durationSec ?? 0, { force: true });
     },
 
     enqueue(track) {
@@ -295,6 +403,7 @@ export const usePlayerStore = create<PlayerStore>()((set, get) => {
           error: null,
         });
         persist(normalizedTrack, nextQueue);
+        writeStoredPosition(0, normalizedTrack.durationSec ?? 0, { force: true });
         return;
       }
       set({ queue: nextQueue });
@@ -315,6 +424,7 @@ export const usePlayerStore = create<PlayerStore>()((set, get) => {
           seekNonce: previous.seekNonce + 1,
           playToken: previous.playToken + 1,
         }));
+        writeStoredPosition(0, track.durationSec ?? 0, { force: true });
         return;
       }
 
@@ -351,6 +461,7 @@ export const usePlayerStore = create<PlayerStore>()((set, get) => {
           seekNonce: previous.seekNonce + 1,
           playToken: previous.playToken + 1,
         }));
+        writeStoredPosition(0, nextTrack.durationSec ?? 0, { force: true });
         return;
       }
 
@@ -366,6 +477,7 @@ export const usePlayerStore = create<PlayerStore>()((set, get) => {
         playToken: previous.playToken + 1,
       }));
       persist(nextTrack, queue);
+      writeStoredPosition(0, nextTrack.durationSec ?? 0, { force: true });
     },
 
     previous() {
@@ -396,6 +508,7 @@ export const usePlayerStore = create<PlayerStore>()((set, get) => {
           seekNonce: previousState.seekNonce + 1,
           playToken: previousState.playToken + 1,
         }));
+        writeStoredPosition(0, track.durationSec ?? 0, { force: true });
         return;
       }
 
@@ -411,6 +524,7 @@ export const usePlayerStore = create<PlayerStore>()((set, get) => {
         playToken: previousState.playToken + 1,
       }));
       persist(previousTrack, queue);
+      writeStoredPosition(0, previousTrack.durationSec ?? 0, { force: true });
     },
 
     play() {
@@ -429,11 +543,16 @@ export const usePlayerStore = create<PlayerStore>()((set, get) => {
             }
           : {}),
       }));
+      if (atEnd) {
+        writeStoredPosition(0, total, { force: true });
+      }
     },
 
     pause() {
-      if (!get().track) return;
+      const state = get();
+      if (!state.track) return;
       set({ isPlaying: false });
+      writeStoredPosition(state.currentTime, currentTrackDuration(state), { force: true });
     },
 
     togglePlayback() {
@@ -465,6 +584,7 @@ export const usePlayerStore = create<PlayerStore>()((set, get) => {
         playToken: previous.playToken + 1,
       }));
       persist(nextTrack, queue);
+      writeStoredPosition(0, nextTrack.durationSec ?? 0, { force: true });
     },
 
     setVolume(volume) {
@@ -489,6 +609,7 @@ export const usePlayerStore = create<PlayerStore>()((set, get) => {
         error: null,
         seekNonce: previous.seekNonce + 1,
       }));
+      writeStoredPosition(target, total, { force: true });
     },
 
     setCurrentTime(time) {
@@ -498,6 +619,7 @@ export const usePlayerStore = create<PlayerStore>()((set, get) => {
       const next = total > 0 ? clamp(time, 0, total) : time;
       if (Math.abs(state.currentTime - next) < 0.01) return;
       set({ currentTime: next });
+      writeStoredPosition(next, total);
     },
 
     setDuration(duration) {
@@ -518,6 +640,23 @@ export const usePlayerStore = create<PlayerStore>()((set, get) => {
     setError(error) {
       if (get().error === error) return;
       set({ error });
+    },
+
+    cyclePlaybackMode() {
+      const state = get();
+      if (state.queueKind !== 'playlist') {
+        set({ repeat: state.repeat === 'one' ? 'off' : 'one', shuffle: false });
+        return;
+      }
+      if (state.repeat === 'off' && !state.shuffle) {
+        set({ repeat: 'one', shuffle: false });
+      } else if (state.repeat === 'one' && !state.shuffle) {
+        set({ repeat: 'all', shuffle: false });
+      } else if (state.repeat === 'all' && !state.shuffle) {
+        set({ repeat: 'off', shuffle: true });
+      } else {
+        set({ repeat: 'off', shuffle: false });
+      }
     },
 
     toggleRepeatOne() {
@@ -609,10 +748,55 @@ export const usePlayerStore = create<PlayerStore>()((set, get) => {
         playToken: isPlaying ? previous.playToken + 1 : previous.playToken,
       }));
       persist(nextTrack, nextQueue);
+      writeStoredPosition(0, nextTrack.durationSec ?? 0, { force: true });
     },
 
     clearQueue() {
       get().stop();
+    },
+
+    restoreSession(snapshot) {
+      const track = parseTrack(snapshot.track);
+      if (!track) return;
+      const storedQueue = parseQueue(snapshot.queue);
+      const queue = storedQueue.length > 0 ? withTrack(storedQueue, track) : [track];
+      const queueKind: QueueKind = snapshot.queueKind === 'playlist' ? 'playlist' : 'tracks';
+      const playlistQueue = queueKind === 'playlist';
+      const duration =
+        Number.isFinite(snapshot.duration) && snapshot.duration > 0
+          ? snapshot.duration
+          : track.durationSec ?? 0;
+      const requestedTime = Number.isFinite(snapshot.currentTime)
+        ? Math.max(0, snapshot.currentTime)
+        : 0;
+      const currentTime = duration > 0 ? clamp(requestedTime, 0, duration) : requestedTime;
+      const repeat: RepeatMode = playlistQueue
+        ? snapshot.repeat === 'all' || snapshot.repeat === 'one'
+          ? snapshot.repeat
+          : 'off'
+        : snapshot.repeat === 'one'
+          ? 'one'
+          : 'off';
+      set((previous) => ({
+        ...defaultState(),
+        track,
+        queue,
+        queueKind,
+        currentIndex: queue.findIndex((item) => item.id === track.id),
+        isPlaying: false,
+        volume: clamp(snapshot.volume, 0, 1),
+        muted: Boolean(snapshot.muted),
+        repeat,
+        shuffle: playlistQueue ? Boolean(snapshot.shuffle) : false,
+        currentTime,
+        duration,
+        seekNonce: previous.seekNonce + 1,
+        playToken: previous.playToken,
+        isMini: previous.isMini,
+        miniPosition: previous.miniPosition,
+      }));
+      persist(track, queue, queueKind);
+      writeStoredPosition(currentTime, duration, { force: true });
     },
 
     setMini(isMini) {

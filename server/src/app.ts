@@ -12,6 +12,7 @@ import { createAuthProtectedRouter, createAuthPublicRouter } from './routes/auth
 import { createCategoriesRouter } from './routes/categories.js';
 import { createHealthRouter } from './routes/health.js';
 import { createJobsRouter } from './routes/jobs.js';
+import { createPlayerRouter } from './routes/player.js';
 import { createPlaylistsRouter } from './routes/playlists.js';
 import { createSettingsRouter } from './routes/settings.js';
 import { createStorageRouter } from './routes/storage.js';
@@ -132,6 +133,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
     `${API_PREFIX}/storage`,
     createStorageRouter({ jobQueue, bulkRateLimiter: storageRateLimiter }),
   );
+  app.use(`${API_PREFIX}/player`, createPlayerRouter());
   app.use(`${API_PREFIX}/settings`, createSettingsRouter({ config }));
 
   app.use(notFoundHandler);

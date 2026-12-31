@@ -88,6 +88,11 @@ describe('app shell', () => {
     expect(within(player).getByText('Midnight Signal')).toBeInTheDocument();
     expect(within(player).getByText('The Waves')).toBeInTheDocument();
     expect(within(player).getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+    expect(
+      within(player).getByRole('button', { name: 'Playback mode: Off' }),
+    ).toBeInTheDocument();
+    expect(within(player).getByRole('button', { name: 'Mute' })).toBeInTheDocument();
+    expect(within(player).getByRole('slider', { name: 'Volume' })).toBeInTheDocument();
 
     await user.click(within(player).getByRole('button', { name: 'Stop playback' }));
 
@@ -132,16 +137,16 @@ describe('app shell', () => {
     expect(screen.queryByRole('contentinfo', { name: 'Player' })).not.toBeInTheDocument();
     expect(within(dialog).getByRole('heading', { name: 'Midnight Signal' })).toBeInTheDocument();
     expect(within(dialog).getByText('Night Drive')).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Repeat one' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
+    const modeButton = within(dialog).getByRole('button', { name: 'Playback mode: Off' });
+    expect(modeButton).toBeInTheDocument();
+    await user.click(modeButton);
     expect(
-      within(dialog).queryByRole('button', { name: 'Loop playlist' }),
-    ).not.toBeInTheDocument();
+      within(dialog).getByRole('button', { name: 'Playback mode: Repeat one' }),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Playback mode: Repeat one' }));
     expect(
-      within(dialog).queryByRole('button', { name: 'Random play' }),
-    ).not.toBeInTheDocument();
+      within(dialog).getByRole('button', { name: 'Playback mode: Off' }),
+    ).toBeInTheDocument();
     expect(within(dialog).getByRole('slider', { name: 'Volume' })).toBeInTheDocument();
 
     expect(within(dialog).getByText('Second Wind')).toBeInTheDocument();
@@ -228,24 +233,27 @@ describe('app shell', () => {
     );
 
     const dialog = screen.getByRole('dialog', { name: 'Now playing' });
-    const repeatOne = within(dialog).getByRole('button', { name: 'Repeat one' });
-    const loop = within(dialog).getByRole('button', { name: 'Loop playlist' });
-    const random = within(dialog).getByRole('button', { name: 'Random play' });
+    const modeButton = within(dialog).getByRole('button', { name: 'Playback mode: Off' });
 
-    expect(repeatOne).toHaveAttribute('aria-pressed', 'false');
-    expect(loop).toHaveAttribute('aria-pressed', 'false');
-    expect(random).toHaveAttribute('aria-pressed', 'false');
+    await user.click(modeButton);
+    expect(
+      within(dialog).getByRole('button', { name: 'Playback mode: Repeat one' }),
+    ).toBeInTheDocument();
 
-    await user.click(repeatOne);
-    expect(repeatOne).toHaveAttribute('aria-pressed', 'true');
-    expect(loop).toHaveAttribute('aria-pressed', 'false');
+    await user.click(within(dialog).getByRole('button', { name: 'Playback mode: Repeat one' }));
+    expect(
+      within(dialog).getByRole('button', { name: 'Playback mode: Loop playlist' }),
+    ).toBeInTheDocument();
 
-    await user.click(loop);
-    expect(loop).toHaveAttribute('aria-pressed', 'true');
-    expect(repeatOne).toHaveAttribute('aria-pressed', 'false');
+    await user.click(within(dialog).getByRole('button', { name: 'Playback mode: Loop playlist' }));
+    expect(
+      within(dialog).getByRole('button', { name: 'Playback mode: Random play' }),
+    ).toBeInTheDocument();
 
-    await user.click(random);
-    expect(random).toHaveAttribute('aria-pressed', 'true');
+    await user.click(within(dialog).getByRole('button', { name: 'Playback mode: Random play' }));
+    expect(
+      within(dialog).getByRole('button', { name: 'Playback mode: Off' }),
+    ).toBeInTheDocument();
 
     const slider = within(dialog).getByRole('slider', { name: 'Volume' }) as HTMLInputElement;
     fireEvent.change(slider, { target: { value: '0.35' } });

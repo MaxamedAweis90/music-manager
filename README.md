@@ -117,11 +117,19 @@ next, error handling for 404/401, and no audio leak when switching or stopping t
 Repeat-one (“only play this track”) works for any track or playlist queue; loop-playlist
 and random-play are available only for playlist queues. The bottom player bar shows the
 cover, title/artist, a seek bar with buffered + current position, transport controls,
-volume, and a queue button; the expanded player adds repeat-one, playlist-only loop/random
-controls, and a volume slider with mute. The queue drawer supports reorder, remove, and
-clear. Keyboard shortcuts: Space (play/pause, ignored while typing), arrows (seek ±5s),
+volume, and a queue button. Both the mini player and expanded player include a compact
+cycling playback-mode control (repeat-one for any queue; loop-playlist and random-play for
+playlist queues only) and a volume button whose slider expands upward on hover/focus. The
+queue drawer supports reorder, remove, and clear. Keyboard shortcuts: Space (play/pause, ignored while typing), arrows (seek ±5s),
 `M` (mute), and `N`/`P` (next/previous). Media Session metadata and action handlers are
 registered when available.
+
+**Resume playback session:** the active track, queue, playback modes, volume, and current
+position are saved locally and to the server (`GET/PUT/DELETE /api/v1/player/session`).
+Refreshing or opening the app in a new tab, browser, or device restores the mini player
+paused on the same track with the seek line at the last saved position — never auto-playing
+or producing a duplicate audio stream. Pressing Play resumes from that position. Explicitly
+stopping playback clears the saved session so it does not come back.
 
 **Categories, playlists & smart filters (Phase 10):** the Library page adds category
 filter chips and a category manager (create with color, rename, delete — deleting a
@@ -243,6 +251,13 @@ requests / 15 min per IP):
   { local, gridfs }, summary }`, and `actions` has `{ quarantinedLocal, deletedGridfs,
   errors }`. The UI always scans first and requires confirmation in a dialog before
   applying cleanup.
+
+Player session API (`/api/v1/player`, session required):
+- `GET /player/session` → `{ session }` (`null` when stopped or never played)
+- `PUT /player/session` `{ track, queue, queueKind, currentTime, duration, volume, muted,
+  repeat, shuffle }` → `{ session }` (one saved session per account; queue snapshots are
+  deduplicated and playlist-only modes are cleared for non-playlist queues)
+- `DELETE /player/session` → `{ success: true }` (called when playback is explicitly stopped)
 
 Settings API (`/api/v1/settings`, session required):
 - `GET /settings/status` → `{ ytDlp, storage }`. `ytDlp` is `{ available, version, error,

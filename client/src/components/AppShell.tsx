@@ -19,6 +19,7 @@ import {
 import { Skeleton } from './Skeleton';
 import { AudioController } from './AudioController';
 import { MiniPlayerTrigger } from './MiniPlayerTrigger';
+import { PlaybackSessionSync } from './PlaybackSessionSync';
 import { PlayerBar } from './PlayerBar';
 import { SignalOrb } from './SignalOrb';
 
@@ -224,6 +225,7 @@ export default function AppShell() {
         </div>
       </div>
 
+      <PlaybackSessionSync />
       <AudioController />
       <PlayerBar />
       <MiniPlayerTrigger />

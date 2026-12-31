@@ -104,6 +104,27 @@ describe('player store', () => {
     expect(usePlayerStore.getState().shuffle).toBe(false);
     next();
     expect(usePlayerStore.getState().track?.id).toBe('c');
+
+    usePlayerStore.getState().cyclePlaybackMode();
+    expect(usePlayerStore.getState().repeat).toBe('one');
+    usePlayerStore.getState().cyclePlaybackMode();
+    expect(usePlayerStore.getState().repeat).toBe('off');
+  });
+
+  it('cycles through playlist repeat-one, loop, and random modes', () => {
+    playNow(TRACK_A, { queue: [TRACK_A, TRACK_B], queueKind: 'playlist' });
+    usePlayerStore.getState().cyclePlaybackMode();
+    expect(usePlayerStore.getState().repeat).toBe('one');
+    expect(usePlayerStore.getState().shuffle).toBe(false);
+    usePlayerStore.getState().cyclePlaybackMode();
+    expect(usePlayerStore.getState().repeat).toBe('all');
+    expect(usePlayerStore.getState().shuffle).toBe(false);
+    usePlayerStore.getState().cyclePlaybackMode();
+    expect(usePlayerStore.getState().repeat).toBe('off');
+    expect(usePlayerStore.getState().shuffle).toBe(true);
+    usePlayerStore.getState().cyclePlaybackMode();
+    expect(usePlayerStore.getState().repeat).toBe('off');
+    expect(usePlayerStore.getState().shuffle).toBe(false);
   });
 
   it('clears playlist-only modes when switching to a non-playlist queue, but keeps repeat one', () => {
@@ -160,5 +181,34 @@ describe('player store', () => {
     expect(state.queue).toEqual([]);
     expect(window.localStorage.getItem('ugaaswave:player:track')).toBeNull();
     expect(window.localStorage.getItem('ugaaswave:player:queueKind')).toBeNull();
+    expect(window.localStorage.getItem('ugaaswave:player:position')).toBeNull();
+  });
+
+  it('restores a saved session paused at its last position', () => {
+    usePlayerStore.getState().restoreSession({
+      track: { ...TRACK_A, durationSec: 10 },
+      queue: [TRACK_A, TRACK_B],
+      queueKind: 'tracks',
+      currentTime: 25,
+      duration: 10,
+      volume: 0.4,
+      muted: true,
+      repeat: 'all',
+      shuffle: true,
+    });
+    const state = usePlayerStore.getState();
+    expect(state.track?.id).toBe('a');
+    expect(state.queue.map((item) => item.id)).toEqual(['a', 'b']);
+    expect(state.isPlaying).toBe(false);
+    expect(state.currentTime).toBe(10);
+    expect(state.repeat).toBe('off');
+    expect(state.shuffle).toBe(false);
+    expect(state.volume).toBe(0.4);
+    expect(state.muted).toBe(true);
+
+    const stored = JSON.parse(
+      window.localStorage.getItem('ugaaswave:player:position') ?? '{}',
+    ) as { currentTime?: number };
+    expect(stored.currentTime).toBe(10);
   });
 });
