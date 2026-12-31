@@ -16,6 +16,16 @@ export const DEFAULT_SEARCH_RATE_LIMITS: ImportRateLimits = {
   max: 30,
 };
 
+export const DEFAULT_STORAGE_ACTION_RATE_LIMITS: ImportRateLimits = {
+  windowMs: 60 * 1000,
+  max: 60,
+};
+
+export const DEFAULT_SETTINGS_UPDATE_RATE_LIMITS: ImportRateLimits = {
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+};
+
 function rateLimitHandler(_req: Request, res: Response): void {
   res.status(429).json({
     error: { code: 'RATE_LIMITED', message: 'Too many requests. Please try again later.' },
@@ -43,4 +53,16 @@ export function createSearchRateLimiter(
   overrides: Partial<ImportRateLimits> = {},
 ): RateLimitRequestHandler {
   return createRateLimiter({ ...DEFAULT_SEARCH_RATE_LIMITS, ...overrides });
+}
+
+export function createStorageActionRateLimiter(
+  overrides: Partial<ImportRateLimits> = {},
+): RateLimitRequestHandler {
+  return createRateLimiter({ ...DEFAULT_STORAGE_ACTION_RATE_LIMITS, ...overrides });
+}
+
+export function createSettingsUpdateRateLimiter(
+  overrides: Partial<ImportRateLimits> = {},
+): RateLimitRequestHandler {
+  return createRateLimiter({ ...DEFAULT_SETTINGS_UPDATE_RATE_LIMITS, ...overrides });
 }

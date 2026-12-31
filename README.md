@@ -4,8 +4,8 @@ Self-hosted, single-user web music manager: ingest audio from YouTube with `yt-d
 `FFmpeg`, compress it, store it on local Linux disk and/or MongoDB GridFS, and stream it in
 a persistent web player.
 
-> Status: **Phase 11 complete** (Playlist import, bulk sync, settings & reconciliation).
-> Hardening and release polish arrive in Phase 12 — see the plan.
+> Status: **Phase 12 complete** (Hardening, expanded E2E, CI-ready scripts, release docs).
+> All MVP phases complete — see the plan for the full feature set and gate history.
 
 ## Documentation
 
@@ -57,6 +57,19 @@ npm run dev                # server on 127.0.0.1:4000 + client on http://localho
 
 Open `http://localhost:5173` (the Vite dev server proxies `/api` to the server). Complete
 the one-time **MANUAL** server setup below first.
+
+### Root CI scripts
+
+The root `package.json` provides cross-workspace commands:
+
+```bash
+npm run typecheck   # server + client tsc --noEmit
+npm run lint        # server + client eslint
+npm run test        # server vitest + client vitest (component)
+npm run test:e2e    # client Playwright (builds + serves production bundle)
+npm run build       # server tsc + client vite build
+npm run check       # typecheck + lint + test + build (CI gate)
+```
 
 ### Server (current)
 
@@ -303,8 +316,43 @@ used for YouTube search, `yt-dlp --version`, and `-U`). On startup the queue mar
 failed (`JOB_INTERRUPTED`), clears leftover `storage/tmp/*` entries, and requeues persisted
 `queued` jobs.
 
+### Tauri desktop app (optional)
+
+The `tauri/` directory contains a minimal wrapper that builds the client as a native Linux
+application using WebView (WebKitGTK). It provides an always-on-top mini player window
+(transient for the main window) and a proper taskbar entry.
+
+```bash
+cd tauri
+npm install
+npm run dev               # Vite dev + cargo run (requires Rust toolchain)
+npm run build             # client build + cargo build --release (single binary in src-tauri/target/release/)
+```
+
+The Tauri config (`tauri/src-tauri/tauri.conf.json`) sets the dev URL to the Vite dev
+server (`http://localhost:5173`) and the production `distDir` to the client's `dist/`
+folder. The main window title is `UgaasWave`; the mini popup uses the `Picture-in-Picture`
+window title so Omarchy/Hyprland pins it as a borderless always-on-top overlay. Linux
+dependencies: `webkit2gtk-4.1`, `gtk3`, `libayatana-appindicator3-1`, plus a working
+`cargo`/`rustc` toolchain.
+
 Requirements (installed on the Linux host): Node.js + npm, MongoDB, `ffmpeg`, `ffprobe`,
 `yt-dlp`, and a Gmail account with 2-Step Verification + App Password.
+
+### Backup, restore & recovery
+
+- **Database:** `mongodump --uri=$MONGODB_URI --out=/path/to/backup` → `mongorestore
+  --uri=$MONGODB_URI /path/to/backup/ugaaswave` (or `mongorestore --drop` for full
+  replacement). GridFS files are included in the dump.
+- **Local storage:** the `storage/tracks/`, `storage/covers/`, and `storage/quarantine/`
+  directories are plain files — back them up with any tool (`rsync`, `tar`, cloud sync).
+- **Auth recovery:** if SMTP is down, all devices are lost, or the session cookie is
+  corrupted, run `npm run auth:reset-devices` from `server/` (reads `STARTER_EMAIL` from
+  `.env`). This revokes every session and device, clears all pending OTP challenges, and
+  leaves the account and library intact. The next login will send a fresh OTP.
+- **Password reset (self-service):** use the **Forgot password** link on the login page.
+  A reset code is emailed to the starter account; submitting it with a new password revokes
+  all sessions and devices and clears cookies.
 
 ## Auth & Device Rules (MVP)
 

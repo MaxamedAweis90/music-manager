@@ -98,6 +98,42 @@ async function mockApi(page: Page): Promise<{ getStorageState: () => StorageStat
       return;
     }
 
+    if (path === '/api/v1/player/session') {
+      if (method === 'GET') {
+        await json(route, { session: null });
+      } else if (method === 'PUT') {
+        const body = request.postDataJSON() as Record<string, unknown>;
+        await json(route, {
+          session: { ...body, updatedAt: new Date().toISOString() },
+        });
+      } else {
+        await json(route, { success: true });
+      }
+      return;
+    }
+
+    if (path === '/api/v1/tracks/search' && method === 'GET') {
+      const q = url.searchParams.get('q')?.trim().toLowerCase() ?? '';
+      const entries =
+        q.length >= 2 && 'fixture signal'.includes(q)
+          ? [
+              {
+                id: 'dQw4w9WgXcQ',
+                title: 'Fixture Signal',
+                channel: 'Test Wave',
+                channelId: 'UCtestwave',
+                duration: 184,
+                thumbnail: '',
+                url: IMPORT_URL,
+                downloadState: imported ? 'downloaded' : 'not_downloaded',
+                trackId: imported ? TRACK_ID : null,
+              },
+            ]
+          : [];
+      await json(route, { entries });
+      return;
+    }
+
     if (path === '/api/v1/tracks/import' && method === 'POST') {
       const body = request.postDataJSON() as { url?: string; preset?: string };
       expect(body).toEqual({ url: IMPORT_URL, preset: 'opus_96' });
@@ -218,18 +254,20 @@ test('imports a fixture track, opens it in the library, and offloads it to GridF
   await page.getByRole('link', { name: 'Open Import' }).click();
   await expect(page.getByRole('heading', { name: 'Import', level: 1 })).toBeVisible();
 
-  await page.getByLabel('YouTube URL').fill(IMPORT_URL);
-  await page.locator('label', { hasText: 'Opus 96 kbps' }).click();
-  await expect(page.getByRole('radio', { name: /Opus 96 kbps/ })).toBeChecked();
-  await page.getByRole('button', { name: 'Import track' }).click();
+  await page.getByLabel('Search YouTube').fill('fixture');
+  const result = page.locator('[data-search-result-id="dQw4w9WgXcQ"]');
+  await expect(result).toBeVisible();
+  await result
+    .getByRole('button', { name: 'Download options for Fixture Signal' })
+    .click();
+  await page.getByRole('button', { name: /Opus 96 kbps/ }).click();
 
   const newTrackLink = page.getByRole('link', { name: 'Open new track in library' });
   await expect(newTrackLink).toBeVisible();
   await expect(page.getByText('Import complete')).toBeVisible();
-  await expect(page.getByRole('progressbar', { name: 'Import progress' })).toHaveAttribute(
-    'aria-valuenow',
-    '100',
-  );
+  await expect(
+    page.getByRole('progressbar', { name: 'Import progress for Fixture Signal' }),
+  ).toHaveAttribute('aria-valuenow', '100');
 
   await newTrackLink.click();
   await expect(page).toHaveURL(new RegExp(`/library\\?track=${TRACK_ID}$`));

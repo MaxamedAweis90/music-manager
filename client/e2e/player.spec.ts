@@ -68,6 +68,22 @@ async function mockApi(page: import('@playwright/test').Page): Promise<void> {
       return;
     }
 
+    if (path === '/api/v1/player/session') {
+      if (request.method() === 'GET') {
+        await json(route, { session: null });
+        return;
+      }
+      if (request.method() === 'PUT') {
+        const body = request.postDataJSON() as Record<string, unknown>;
+        await json(route, {
+          session: { ...body, updatedAt: new Date().toISOString() },
+        });
+        return;
+      }
+      await json(route, { success: true });
+      return;
+    }
+
     if (path === '/api/v1/categories') {
       await json(route, { items: [] });
       return;

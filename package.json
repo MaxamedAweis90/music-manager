@@ -4,7 +4,13 @@
   "private": true,
   "description": "UgaasWave root orchestrator",
   "scripts": {
-    "dev": "concurrently -k -n server,client -c green,cyan \"npm --prefix server run dev\" \"npm --prefix client run dev\""
+    "dev": "concurrently -k -n server,client -c green,cyan \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "typecheck": "npm --prefix server run typecheck && npm --prefix client run typecheck",
+    "lint": "npm --prefix server run lint && npm --prefix client run lint",
+    "test": "npm --prefix server test && npm --prefix client test",
+    "test:e2e": "npm --prefix client run test:e2e",
+    "build": "npm --prefix server run build && npm --prefix client run build",
+    "check": "npm run typecheck && npm run lint && npm test && npm run build"
   },
   "devDependencies": {
     "concurrently": "^10.1.0"

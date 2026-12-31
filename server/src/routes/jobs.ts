@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { AppError } from '../errors/AppError.js';
 import { validate } from '../middleware/validate.js';
 import { JobModel, JOB_STATUSES, type JobDoc } from '../models/Job.js';
+import type { AuthService } from '../services/auth/authService.js';
 import { isTerminalJobStatus } from '../services/jobs/jobQueue.js';
 import { getJob, listJobs } from '../services/jobs/jobService.js';
 import {
@@ -28,6 +29,8 @@ type ListQuery = z.infer<typeof listQuerySchema>;
 export interface JobsRouterDeps {
   hub: JobEventHub;
   heartbeatMs: number;
+  sessionCheckMs?: number;
+  authService?: AuthService;
   logger?: Logger;
 }
 
@@ -51,7 +54,7 @@ function jobToEvent(job: JobDoc): JobEvent {
 }
 
 export function createJobsRouter(deps: JobsRouterDeps): Router {
-  const { hub, heartbeatMs, logger } = deps;
+  const { hub, heartbeatMs, sessionCheckMs, authService, logger } = deps;
   const router = Router();
 
   router.get('/', validate({ query: listQuerySchema }), async (req, res) => {
@@ -79,6 +82,8 @@ export function createJobsRouter(deps: JobsRouterDeps): Router {
     let phase: 'buffering' | 'live' = 'buffering';
     let unsubscribe: (() => void) | null = null;
     let heartbeat: NodeJS.Timeout | null = null;
+    let sessionCheck: NodeJS.Timeout | null = null;
+    let sessionCheckInFlight = false;
     let lastWrittenKey = '';
     const buffered: JobEvent[] = [];
 
@@ -86,6 +91,10 @@ export function createJobsRouter(deps: JobsRouterDeps): Router {
       if (heartbeat) {
         clearInterval(heartbeat);
         heartbeat = null;
+      }
+      if (sessionCheck) {
+        clearInterval(sessionCheck);
+        sessionCheck = null;
       }
       if (unsubscribe) {
         unsubscribe();
@@ -119,6 +128,29 @@ export function createJobsRouter(deps: JobsRouterDeps): Router {
       if (!ended && !res.writableEnded) res.write(': heartbeat\n\n');
     }, heartbeatMs);
     heartbeat.unref();
+
+    const auth = req.auth;
+    if (authService && auth) {
+      const sessionId = auth.session._id;
+      const intervalMs = sessionCheckMs ?? 30_000;
+      sessionCheck = setInterval(() => {
+        if (ended || sessionCheckInFlight) return;
+        sessionCheckInFlight = true;
+        void authService
+          .isSessionActive(sessionId)
+          .then((active) => {
+            if (!active) endStream();
+          })
+          .catch((error: unknown) => {
+            logger?.warn({ err: error, jobId: id }, 'Failed to revalidate SSE session');
+            endStream();
+          })
+          .finally(() => {
+            sessionCheckInFlight = false;
+          });
+      }, intervalMs);
+      sessionCheck.unref();
+    }
 
     unsubscribe = hub.subscribe(id, (event) => {
       if (phase === 'buffering') buffered.push(event);

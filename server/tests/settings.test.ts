@@ -36,11 +36,14 @@ function sha256(bytes: Buffer): string {
 
 beforeAll(async () => {
   fake = await createFakeMediaEnv();
-  ctx = await createTestContext({
-    STARTER_PASSWORD: PASSWORD,
-    YT_DLP_BIN: fake.scriptPath,
-    YT_DLP_TIMEOUT_MS: '1500',
-  });
+  ctx = await createTestContext(
+    {
+      STARTER_PASSWORD: PASSWORD,
+      YT_DLP_BIN: fake.scriptPath,
+      YT_DLP_TIMEOUT_MS: '1500',
+    },
+    { settingsUpdateRateLimits: { windowMs: 60_000, max: 100 } },
+  );
   const auth = await authenticateTestAgent(ctx);
   agent = auth.agent;
 });
@@ -201,5 +204,21 @@ describe('settings status and actions', () => {
     const res = await agent.post('/api/v1/settings/yt-dlp/update').send();
     expect(res.status).toBe(504);
     expect(res.body.error.code).toBe('YT_DLP_UPDATE_TIMEOUT');
+  });
+
+  it('coalesces concurrent update requests into a single yt-dlp run', async () => {
+    await fake.setYtDlp({
+      version: '2026.12.01',
+      update: { mode: 'hang' },
+    });
+    const before = (await fake.readLog()).filter((args) => args.includes('-U')).length;
+    const [first, second] = await Promise.all([
+      agent.post('/api/v1/settings/yt-dlp/update').send(),
+      agent.post('/api/v1/settings/yt-dlp/update').send(),
+    ]);
+    expect(first.status).toBe(504);
+    expect(second.status).toBe(504);
+    const after = (await fake.readLog()).filter((args) => args.includes('-U')).length;
+    expect(after - before).toBe(1);
   });
 });

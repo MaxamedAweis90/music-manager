@@ -38,10 +38,13 @@ export default defineConfig({
       },
     },
   ],
+  // Build once and serve the production bundle with Vite preview. This avoids
+  // sharing Vite's dev-server command lock with a developer's `npm run dev`
+  // instance on port 5173; every spec mocks the API at the browser layer.
   webServer: {
-    command: `npm run dev -- --host 127.0.0.1 --port ${port}`,
+    command: `npm run build && npm run preview -- --host 127.0.0.1 --port ${port} --strictPort`,
     url: baseURL,
-    reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
+    reuseExistingServer: false,
+    timeout: 120_000,
   },
 });

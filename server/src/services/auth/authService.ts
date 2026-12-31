@@ -139,6 +139,7 @@ export interface AuthService {
   forgotPassword(input: ForgotPasswordInput): Promise<void>;
   resetPassword(input: ResetPasswordInput): Promise<void>;
   authenticate(sessionToken?: string): Promise<AuthContext>;
+  isSessionActive(sessionId: Types.ObjectId): Promise<boolean>;
   logout(userId: Types.ObjectId, sessionId: Types.ObjectId): Promise<void>;
   changePassword(
     userId: Types.ObjectId,
@@ -745,6 +746,15 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
       await session.save();
 
       return { user, session, ...(device ? { device } : {}) };
+    },
+
+    async isSessionActive(sessionId: Types.ObjectId): Promise<boolean> {
+      const active = await SessionModel.exists({
+        _id: sessionId,
+        revokedAt: null,
+        expiresAt: { $gt: clock() },
+      });
+      return active !== null;
     },
 
     async logout(userId: Types.ObjectId, sessionId: Types.ObjectId): Promise<void> {

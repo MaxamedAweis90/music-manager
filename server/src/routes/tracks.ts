@@ -108,12 +108,20 @@ export interface TracksRouterDeps {
   jobQueue: JobQueue;
   importRateLimiter: RequestHandler;
   searchRateLimiter: RequestHandler;
+  storageActionRateLimiter: RequestHandler;
   storageDir: string;
   searchConfig: SearchConfig;
 }
 
 export function createTracksRouter(deps: TracksRouterDeps): Router {
-  const { jobQueue, importRateLimiter, searchRateLimiter, storageDir, searchConfig } = deps;
+  const {
+    jobQueue,
+    importRateLimiter,
+    searchRateLimiter,
+    storageActionRateLimiter,
+    storageDir,
+    searchConfig,
+  } = deps;
   const router = Router();
 
   const streamTrack: RequestHandler = async (req, res, next) => {
@@ -313,6 +321,7 @@ export function createTracksRouter(deps: TracksRouterDeps): Router {
 
   router.post(
     '/:id/storage/:action',
+    storageActionRateLimiter,
     validate({ params: storageActionParamsSchema }),
     async (req, res) => {
       const { id, action } = req.validated!.params as StorageActionParams;

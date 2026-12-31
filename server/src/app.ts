@@ -33,6 +33,8 @@ import { createPlaylistImportJobHandler } from './services/media/playlistImportS
 import {
   createImportRateLimiter,
   createSearchRateLimiter,
+  createSettingsUpdateRateLimiter,
+  createStorageActionRateLimiter,
   type ImportRateLimits,
 } from './services/media/rateLimit.js';
 import type { SearchConfig } from './services/media/search.js';
@@ -48,7 +50,10 @@ export interface AppDependencies {
   authRateLimits?: Partial<AuthRateLimits>;
   importRateLimits?: Partial<ImportRateLimits>;
   searchRateLimits?: Partial<ImportRateLimits>;
+  storageActionRateLimits?: Partial<ImportRateLimits>;
+  settingsUpdateRateLimits?: Partial<ImportRateLimits>;
   sseHeartbeatMs?: number;
+  sseSessionCheckMs?: number;
 }
 
 export const API_PREFIX = '/api/v1';
@@ -80,6 +85,12 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
   const importRateLimiter = createImportRateLimiter(deps.importRateLimits);
   const storageRateLimiter = createImportRateLimiter(deps.importRateLimits);
   const searchRateLimiter = createSearchRateLimiter(deps.searchRateLimits);
+  const storageActionRateLimiter = createStorageActionRateLimiter(
+    deps.storageActionRateLimits,
+  );
+  const settingsUpdateRateLimiter = createSettingsUpdateRateLimiter(
+    deps.settingsUpdateRateLimits,
+  );
 
   const app = express();
   app.locals.jobQueue = jobQueue;
@@ -115,6 +126,8 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
     createJobsRouter({
       hub: jobEventHub,
       heartbeatMs: deps.sseHeartbeatMs ?? 15_000,
+      sessionCheckMs: deps.sseSessionCheckMs ?? 30_000,
+      authService,
       logger,
     }),
   );
@@ -128,6 +141,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
       jobQueue,
       importRateLimiter,
       searchRateLimiter,
+      storageActionRateLimiter,
       storageDir: config.storageDir,
       searchConfig,
     }),
@@ -138,7 +152,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
     createPlaylistsRouter({
       jobQueue,
       importRateLimiter,
-      config: { ytDlpBin: config.ytDlpBin },
+      config: { ytDlpBin: config.ytDlpBin, timeoutMs: config.ytDlpTimeoutMs },
     }),
   );
   app.use(
@@ -146,7 +160,10 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
     createStorageRouter({ jobQueue, bulkRateLimiter: storageRateLimiter }),
   );
   app.use(`${API_PREFIX}/player`, createPlayerRouter());
-  app.use(`${API_PREFIX}/settings`, createSettingsRouter({ config }));
+  app.use(
+    `${API_PREFIX}/settings`,
+    createSettingsRouter({ config, updateRateLimiter: settingsUpdateRateLimiter }),
+  );
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

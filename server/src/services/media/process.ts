@@ -54,13 +54,32 @@ export function runProcess(
     let stderrRemainder = '';
     let outputBytes = 0;
     let aborted = false;
+    const useProcessGroup = process.platform !== 'win32';
 
     const child = spawn(command, args, {
       cwd: options.cwd,
       env: options.env ?? process.env,
       shell: false,
       stdio: ['ignore', 'pipe', 'pipe'],
+      detached: useProcessGroup,
     });
+
+    const killProcessTree = (): void => {
+      if (useProcessGroup && child.pid !== undefined) {
+        try {
+          process.kill(-child.pid, 'SIGKILL');
+          return;
+        } catch (error) {
+          const code = (error as NodeJS.ErrnoException).code;
+          if (code === 'ESRCH') return;
+        }
+      }
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // Process already exited; nothing left to kill.
+      }
+    };
 
     const cleanup = (): void => {
       options.signal?.removeEventListener('abort', onAbort);
@@ -75,7 +94,7 @@ export function runProcess(
 
     const onAbort = (): void => {
       aborted = true;
-      child.kill('SIGKILL');
+      killProcessTree();
     };
     options.signal?.addEventListener('abort', onAbort, { once: true });
 
@@ -90,7 +109,7 @@ export function runProcess(
       else stderr += text;
 
       if (outputBytes > maxOutputBytes) {
-        child.kill('SIGKILL');
+        killProcessTree();
         settle(() => reject(new Error(`Process output exceeded ${maxOutputBytes} bytes`)));
         return;
       }

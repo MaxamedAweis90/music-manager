@@ -444,10 +444,78 @@ function coverExtension(
   return 'jpg';
 }
 
+const THUMBNAIL_HOST_SUFFIXES = [
+  'ytimg.com',
+  'googleusercontent.com',
+  'ggpht.com',
+] as const;
+
+const MAX_THUMBNAIL_REDIRECTS = 3;
+
+function isAllowedThumbnailHost(hostname: string, allowLoopback: boolean): boolean {
+  const host = hostname.toLowerCase();
+  if (allowLoopback && (host === '127.0.0.1' || host === 'localhost' || host === '::1')) {
+    return true;
+  }
+  return THUMBNAIL_HOST_SUFFIXES.some(
+    (suffix) => host === suffix || host.endsWith(`.${suffix}`),
+  );
+}
+
+function validateThumbnailUrl(raw: string, allowLoopback: boolean): URL {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new AppError(502, 'COVER_FAILED', 'Cover URL is invalid');
+  }
+  const loopback =
+    url.hostname === '127.0.0.1' ||
+    url.hostname === 'localhost' ||
+    url.hostname === '::1';
+  if (url.protocol !== 'https:' && !(allowLoopback && loopback && url.protocol === 'http:')) {
+    throw new AppError(502, 'COVER_FAILED', 'Cover URL must use HTTPS');
+  }
+  if (url.username || url.password) {
+    throw new AppError(502, 'COVER_FAILED', 'Cover URL must not include credentials');
+  }
+  if (!isAllowedThumbnailHost(url.hostname, allowLoopback)) {
+    throw new AppError(502, 'COVER_FAILED', 'Cover URL host is not allowed');
+  }
+  return url;
+}
+
+async function fetchThumbnailResponse(
+  thumbnailUrl: string,
+  allowLoopback: boolean,
+  signal: AbortSignal,
+): Promise<Response> {
+  let currentUrl = validateThumbnailUrl(thumbnailUrl, allowLoopback);
+  for (let redirects = 0; redirects <= MAX_THUMBNAIL_REDIRECTS; redirects += 1) {
+    const response = await fetch(currentUrl, {
+      signal,
+      redirect: 'manual',
+    });
+    const location = response.headers.get('location');
+    if (
+      response.status >= 300 &&
+      response.status < 400 &&
+      location &&
+      redirects < MAX_THUMBNAIL_REDIRECTS
+    ) {
+      currentUrl = validateThumbnailUrl(new URL(location, currentUrl).toString(), allowLoopback);
+      continue;
+    }
+    return response;
+  }
+  throw new AppError(502, 'COVER_FAILED', 'Too many cover redirects');
+}
+
 async function downloadThumbnail(
   thumbnailUrl: string,
   tmpDir: string,
   signal: AbortSignal,
+  allowLoopback: boolean,
 ): Promise<string> {
   const controller = new AbortController();
   const onAbort = (): void => controller.abort();
@@ -458,11 +526,13 @@ async function downloadThumbnail(
   try {
     let response: Response;
     try {
-      response = await fetch(thumbnailUrl, {
-        signal: controller.signal,
-        redirect: 'follow',
-      });
+      response = await fetchThumbnailResponse(
+        thumbnailUrl,
+        allowLoopback,
+        controller.signal,
+      );
     } catch (error) {
+      if (error instanceof AppError) throw error;
       if (signal.aborted) throw createAbortError();
       if (controller.signal.aborted) {
         throw new AppError(502, 'COVER_FAILED', 'Cover download timed out');
@@ -658,6 +728,7 @@ export function createImportJobHandler(deps: { config: AppConfig }): JobHandler 
           metadata.thumbnailUrl,
           tmpDir,
           signal,
+          config.nodeEnv === 'test',
         );
         throwIfAborted(signal);
         coverTmpPath = await convertCoverToWebp(config, coverSourcePath, tmpDir, signal);

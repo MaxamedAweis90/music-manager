@@ -33,6 +33,9 @@ export interface TestContextOptions {
   authRateLimits?: Partial<AuthRateLimits>;
   importRateLimits?: Partial<ImportRateLimits>;
   searchRateLimits?: Partial<ImportRateLimits>;
+  storageActionRateLimits?: Partial<ImportRateLimits>;
+  settingsUpdateRateLimits?: Partial<ImportRateLimits>;
+  sseSessionCheckMs?: number;
   beforeAppStart?: (config: AppConfig) => Promise<void> | void;
 }
 
@@ -42,6 +45,16 @@ const TEST_IMPORT_RATE_LIMIT_DEFAULTS: ImportRateLimits = {
 };
 
 const TEST_SEARCH_RATE_LIMIT_DEFAULTS: ImportRateLimits = {
+  windowMs: 15 * 60 * 1000,
+  max: 10_000,
+};
+
+const TEST_STORAGE_ACTION_RATE_LIMIT_DEFAULTS: ImportRateLimits = {
+  windowMs: 15 * 60 * 1000,
+  max: 10_000,
+};
+
+const TEST_SETTINGS_UPDATE_RATE_LIMIT_DEFAULTS: ImportRateLimits = {
   windowMs: 15 * 60 * 1000,
   max: 10_000,
 };
@@ -211,6 +224,17 @@ export async function createTestContext(
       ...TEST_SEARCH_RATE_LIMIT_DEFAULTS,
       ...options.searchRateLimits,
     },
+    storageActionRateLimits: {
+      ...TEST_STORAGE_ACTION_RATE_LIMIT_DEFAULTS,
+      ...options.storageActionRateLimits,
+    },
+    settingsUpdateRateLimits: {
+      ...TEST_SETTINGS_UPDATE_RATE_LIMIT_DEFAULTS,
+      ...options.settingsUpdateRateLimits,
+    },
+    ...(options.sseSessionCheckMs !== undefined
+      ? { sseSessionCheckMs: options.sseSessionCheckMs }
+      : {}),
   });
   const jobQueue = app.locals.jobQueue as JobQueue;
   await jobQueue.ready;

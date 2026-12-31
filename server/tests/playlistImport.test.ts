@@ -58,6 +58,7 @@ beforeAll(async () => {
   ctx = await createTestContext({
     STARTER_PASSWORD: PASSWORD,
     YT_DLP_BIN: fake.scriptPath,
+    YT_DLP_TIMEOUT_MS: '500',
   });
   const auth = await authenticateTestAgent(ctx);
   agent = auth.agent;
@@ -210,6 +211,36 @@ describe('playlist import', () => {
     expect((job.result as { playlistTitle: string }).playlistTitle).toBe(
       'Provider Playlist Name',
     );
+  });
+
+  it('previews playlist entries and times out a hanging listing', async () => {
+    await fake.setPlaylists({
+      PL_test_list: {
+        title: 'Preview Mix',
+        entries: [{ id: 'vidPreview1', title: 'Preview Song' }],
+      },
+    });
+    const preview = await agent
+      .post('/api/v1/playlists/import/preview')
+      .send({ url: PLAYLIST_URL });
+    expect(preview.status).toBe(200);
+    expect(preview.body.title).toBe('Preview Mix');
+    expect(preview.body.entries).toEqual([
+      expect.objectContaining({
+        index: 0,
+        title: 'Preview Song',
+        sourceId: 'vidPreview1',
+      }),
+    ]);
+
+    await fake.setPlaylists({ PL_test_list: { mode: 'hang' } });
+    const startedAt = Date.now();
+    const timeout = await agent
+      .post('/api/v1/playlists/import/preview')
+      .send({ url: PLAYLIST_URL });
+    expect(timeout.status).toBe(504);
+    expect(timeout.body.error.code).toBe('YT_DLP_TIMEOUT');
+    expect(Date.now() - startedAt).toBeLessThan(5_000);
   });
 
   it('fails cleanly for empty playlists and yt-dlp listing errors', async () => {

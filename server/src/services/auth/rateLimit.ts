@@ -45,6 +45,12 @@ function ipKey(req: Request): string {
   return ipKeyGenerator(req.ip ?? 'unknown');
 }
 
+function accountKey(req: Request): string {
+  const body = req.body as { email?: unknown } | undefined;
+  const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+  return email ? `account:${email}` : `ip:${ipKey(req)}`;
+}
+
 export function createAuthRateLimiters(
   overrides: Partial<AuthRateLimits> = {},
 ): AuthRateLimiters {
@@ -66,11 +72,7 @@ export function createAuthRateLimiters(
     ...common,
     windowMs: limits.windowMs,
     limit: limits.loginPerAccount,
-    keyGenerator: (req: Request) => {
-      const body = req.body as { email?: unknown } | undefined;
-      const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
-      return `${ipKey(req)}:${email}`;
-    },
+    keyGenerator: accountKey,
   });
 
   const verify = rateLimit({
@@ -98,11 +100,7 @@ export function createAuthRateLimiters(
     ...common,
     windowMs: limits.windowMs,
     limit: limits.forgotPasswordPerAccount,
-    keyGenerator: (req: Request) => {
-      const body = req.body as { email?: unknown } | undefined;
-      const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
-      return `${ipKey(req)}:${email}`;
-    },
+    keyGenerator: accountKey,
   });
 
   const resetPassword = rateLimit({

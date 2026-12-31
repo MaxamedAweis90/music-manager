@@ -609,6 +609,26 @@ describe('import pipeline routes', () => {
     expect(await fs.readdir(path.join(ctx.config.storageDir, 'covers'))).toEqual([]);
   });
 
+  it('rejects thumbnail URLs outside the allowed image hosts before fetching', async () => {
+    await fake.setVideos({
+      badcover: {
+        mode: 'normal',
+        title: 'Untrusted Cover',
+        thumbnail: 'https://169.254.169.254/latest/meta-data/',
+      },
+    });
+    const jobId = await startImport(
+      'https://www.youtube.com/watch?v=badcover',
+      'mp3_128',
+    );
+    const job = await waitForJobStatus(jobId, ['failed', 'completed']);
+    expect(job.status).toBe('failed');
+    expect(job.error?.code).toBe('COVER_FAILED');
+    expect(job.error?.message).toBe('Cover URL host is not allowed');
+    expect(await TrackModel.countDocuments()).toBe(0);
+    expect(await fs.readdir(path.join(ctx.config.storageDir, 'covers'))).toEqual([]);
+  });
+
   it('skips the cover when metadata has no thumbnail', async () => {
     await fake.setVideos({
       plaincover: {

@@ -1,5 +1,6 @@
 import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
+import { AppError } from '../errors/AppError.js';
 import { validate } from '../middleware/validate.js';
 import type { JobQueue } from '../services/jobs/jobQueue.js';
 import { MEDIA_PRESETS } from '../services/media/presets.js';
@@ -76,7 +77,7 @@ type ImportBody = z.infer<typeof importBodySchema>;
 export interface PlaylistsRouterDeps {
   jobQueue: JobQueue;
   importRateLimiter: RequestHandler;
-  config: { ytDlpBin: string };
+  config: { ytDlpBin: string; timeoutMs: number };
 }
 
 export function createPlaylistsRouter(deps: PlaylistsRouterDeps): Router {
@@ -90,12 +91,37 @@ export function createPlaylistsRouter(deps: PlaylistsRouterDeps): Router {
     async (req, res) => {
       const body = req.validated!.body as { url: string };
       const controller = new AbortController();
-      const preview = await previewPlaylistEntries(
-        config,
-        body.url,
-        controller.signal,
-      );
-      res.status(200).json(preview);
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, config.timeoutMs);
+      timer.unref?.();
+      const onClose = (): void => {
+        if (!res.writableEnded) controller.abort();
+      };
+      res.once('close', onClose);
+      try {
+        const preview = await previewPlaylistEntries(
+          { ytDlpBin: config.ytDlpBin },
+          body.url,
+          controller.signal,
+        );
+        res.status(200).json(preview);
+      } catch (error) {
+        if (timedOut) {
+          throw new AppError(
+            504,
+            'YT_DLP_TIMEOUT',
+            `yt-dlp playlist preview timed out after ${config.timeoutMs}ms`,
+          );
+        }
+        if (controller.signal.aborted && !res.headersSent) return;
+        throw error;
+      } finally {
+        clearTimeout(timer);
+        res.off('close', onClose);
+      }
     },
   );
 
