@@ -34,6 +34,8 @@ export interface FakeSearchEntryConfig {
   thumbnail?: string | null;
 }
 
+export type FakeSearchMode = 'normal' | 'hang' | 'fail';
+
 export interface FakePlaylistConfig {
   mode?: 'normal' | 'fail' | 'invalid' | 'empty' | 'hang';
   title?: string;
@@ -59,6 +61,7 @@ export interface FakeMediaEnv {
   setVideos: (videos: Record<string, FakeVideoConfig>) => Promise<void>;
   setPlaylists: (playlists: Record<string, FakePlaylistConfig>) => Promise<void>;
   setSearchResults: (entries: FakeSearchEntryConfig[]) => Promise<void>;
+  setSearchMode: (mode: FakeSearchMode) => Promise<void>;
   setYtDlp: (config: FakeYtDlpConfig) => Promise<void>;
   resetLog: () => Promise<void>;
   readLog: () => Promise<string[][]>;
@@ -132,7 +135,19 @@ async function main() {
   const url = [...args].reverse().find((arg) => arg.startsWith('http://') || arg.startsWith('https://')) ?? '';
 
   if (args.some((arg) => arg.startsWith('ytsearch')) && args.includes('--dump-single-json')) {
-    const configured = (control.search && control.search.entries) || [];
+    const searchControl = control.search || {};
+    const searchMode = searchControl.mode || 'normal';
+    if (searchMode === 'hang') {
+      setInterval(() => {}, 60_000);
+      await new Promise(() => {});
+      return;
+    }
+    if (searchMode === 'fail') {
+      process.stderr.write('ERROR: fake search failure\n');
+      process.exitCode = 1;
+      return;
+    }
+    const configured = searchControl.entries || [];
     const entries = configured.map((entry) => ({
       id: entry.id,
       title: entry.title || 'Fake Search Result',
@@ -346,7 +361,10 @@ export async function createFakeMediaEnv(): Promise<FakeMediaEnv> {
     coverUrl,
     videos: {} as Record<string, FakeVideoConfig>,
     playlists: {} as Record<string, FakePlaylistConfig>,
-    search: { entries: [] as FakeSearchEntryConfig[] },
+    search: {
+      entries: [] as FakeSearchEntryConfig[],
+      mode: 'normal' as FakeSearchMode,
+    },
     ytDlp: {} as FakeYtDlpConfig,
   };
   const writeControl = async (): Promise<void> => {
@@ -370,7 +388,11 @@ export async function createFakeMediaEnv(): Promise<FakeMediaEnv> {
       await writeControl();
     },
     setSearchResults: async (entries) => {
-      control.search = { entries };
+      control.search = { ...control.search, entries };
+      await writeControl();
+    },
+    setSearchMode: async (mode) => {
+      control.search = { ...control.search, mode };
       await writeControl();
     },
     setYtDlp: async (config) => {

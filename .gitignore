@@ -41,3 +41,6 @@ plans/
 /plans
 /docs
 docs/
+
+# Testing
+tests/

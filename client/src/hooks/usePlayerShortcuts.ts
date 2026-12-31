@@ -15,6 +15,7 @@ export function usePlayerShortcuts(): void {
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent): void {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.shiftKey) return;
       if (isTypingTarget(event.target)) return;
 
       const state = usePlayerStore.getState();

@@ -32,6 +32,7 @@ import { createImportJobHandler } from './services/media/importService.js';
 import { createPlaylistImportJobHandler } from './services/media/playlistImportService.js';
 import {
   createImportRateLimiter,
+  createSearchRateLimiter,
   type ImportRateLimits,
 } from './services/media/rateLimit.js';
 import type { SearchConfig } from './services/media/search.js';
@@ -46,6 +47,7 @@ export interface AppDependencies {
   mailer?: Mailer;
   authRateLimits?: Partial<AuthRateLimits>;
   importRateLimits?: Partial<ImportRateLimits>;
+  searchRateLimits?: Partial<ImportRateLimits>;
   sseHeartbeatMs?: number;
 }
 
@@ -77,6 +79,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
   });
   const importRateLimiter = createImportRateLimiter(deps.importRateLimits);
   const storageRateLimiter = createImportRateLimiter(deps.importRateLimits);
+  const searchRateLimiter = createSearchRateLimiter(deps.searchRateLimits);
 
   const app = express();
   app.locals.jobQueue = jobQueue;
@@ -115,10 +118,19 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}): Expres
       logger,
     }),
   );
-  const searchConfig: SearchConfig = { ytDlpBin: config.ytDlpBin };
+  const searchConfig: SearchConfig = {
+    ytDlpBin: config.ytDlpBin,
+    timeoutMs: config.ytDlpTimeoutMs,
+  };
   app.use(
     `${API_PREFIX}/tracks`,
-    createTracksRouter({ jobQueue, importRateLimiter, storageDir: config.storageDir, searchConfig }),
+    createTracksRouter({
+      jobQueue,
+      importRateLimiter,
+      searchRateLimiter,
+      storageDir: config.storageDir,
+      searchConfig,
+    }),
   );
   app.use(`${API_PREFIX}/categories`, createCategoriesRouter());
   app.use(

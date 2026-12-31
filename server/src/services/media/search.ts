@@ -10,6 +10,7 @@ export const MAX_SEARCH_RESULTS = 20;
 
 export interface SearchConfig {
   ytDlpBin: string;
+  timeoutMs: number;
 }
 
 export interface SearchResultEntry {
@@ -100,17 +101,46 @@ export async function searchYouTube(
     throw new AppError(400, 'EMPTY_QUERY', 'Search query cannot be empty');
   }
 
-  const result = await runYtDlp(
-    config,
-    [
-      `ytsearch${MAX_SEARCH_RESULTS}:${sanitizedQuery}`,
-      '--dump-single-json',
-      '--skip-download',
-      '--no-warnings',
-      '--flat-playlist',
-    ],
-    signal,
-  );
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, config.timeoutMs);
+  timer.unref?.();
+
+  const onAbort = (): void => {
+    controller.abort();
+  };
+  if (signal.aborted) controller.abort();
+  else signal.addEventListener('abort', onAbort, { once: true });
+
+  let result: RunProcessResult;
+  try {
+    result = await runYtDlp(
+      config,
+      [
+        `ytsearch${MAX_SEARCH_RESULTS}:${sanitizedQuery}`,
+        '--dump-single-json',
+        '--skip-download',
+        '--no-warnings',
+        '--flat-playlist',
+      ],
+      controller.signal,
+    );
+  } catch (error) {
+    if (timedOut) {
+      throw new AppError(
+        504,
+        'YT_DLP_TIMEOUT',
+        `YouTube search timed out after ${config.timeoutMs}ms`,
+      );
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', onAbort);
+  }
 
   if (result.code !== 0) {
     throw new AppError(

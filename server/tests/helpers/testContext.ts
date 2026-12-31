@@ -32,10 +32,16 @@ export interface TestContext {
 export interface TestContextOptions {
   authRateLimits?: Partial<AuthRateLimits>;
   importRateLimits?: Partial<ImportRateLimits>;
+  searchRateLimits?: Partial<ImportRateLimits>;
   beforeAppStart?: (config: AppConfig) => Promise<void> | void;
 }
 
 const TEST_IMPORT_RATE_LIMIT_DEFAULTS: ImportRateLimits = {
+  windowMs: 15 * 60 * 1000,
+  max: 10_000,
+};
+
+const TEST_SEARCH_RATE_LIMIT_DEFAULTS: ImportRateLimits = {
   windowMs: 15 * 60 * 1000,
   max: 10_000,
 };
@@ -200,6 +206,10 @@ export async function createTestContext(
     importRateLimits: {
       ...TEST_IMPORT_RATE_LIMIT_DEFAULTS,
       ...options.importRateLimits,
+    },
+    searchRateLimits: {
+      ...TEST_SEARCH_RATE_LIMIT_DEFAULTS,
+      ...options.searchRateLimits,
     },
   });
   const jobQueue = app.locals.jobQueue as JobQueue;

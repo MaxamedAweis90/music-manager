@@ -107,12 +107,13 @@ type PatchBody = z.infer<typeof patchBodySchema>;
 export interface TracksRouterDeps {
   jobQueue: JobQueue;
   importRateLimiter: RequestHandler;
+  searchRateLimiter: RequestHandler;
   storageDir: string;
   searchConfig: SearchConfig;
 }
 
 export function createTracksRouter(deps: TracksRouterDeps): Router {
-  const { jobQueue, importRateLimiter, storageDir, searchConfig } = deps;
+  const { jobQueue, importRateLimiter, searchRateLimiter, storageDir, searchConfig } = deps;
   const router = Router();
 
   const streamTrack: RequestHandler = async (req, res, next) => {
@@ -265,19 +266,34 @@ export function createTracksRouter(deps: TracksRouterDeps): Router {
 
   router.get(
     '/search',
+    searchRateLimiter,
     validate({ query: searchQuerySchema }),
     async (req, res) => {
       const query = req.validated!.query as SearchQuery;
-      const result = await searchYouTube(searchConfig, query.q, req.signal ?? new AbortSignal());
-      const states = await resolveDownloadStates(result.entries.map((entry) => entry.id));
-      const entries = result.entries.map((entry) => {
-        const state = states.get(entry.id) ?? {
-          downloadState: 'not_downloaded' as const,
-          trackId: null,
-        };
-        return { ...entry, ...state };
-      });
-      res.status(200).json({ entries });
+      const controller = new AbortController();
+      const onClose = (): void => {
+        if (!res.writableEnded) controller.abort();
+      };
+      res.once('close', onClose);
+      try {
+        const result = await searchYouTube(searchConfig, query.q, controller.signal);
+        const states = await resolveDownloadStates(result.entries.map((entry) => entry.id));
+        const entries = result.entries.map((entry) => {
+          const state = states.get(entry.id) ?? {
+            downloadState: 'not_downloaded' as const,
+            trackId: null,
+          };
+          return { ...entry, ...state };
+        });
+        res.status(200).json({ entries });
+      } catch (error) {
+        if (controller.signal.aborted && !res.headersSent) {
+          return;
+        }
+        throw error;
+      } finally {
+        res.off('close', onClose);
+      }
     },
   );
 

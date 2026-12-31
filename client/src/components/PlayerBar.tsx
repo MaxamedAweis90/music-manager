@@ -5,6 +5,7 @@ import { FullPlayer } from './FullPlayer';
 import { TrackDisc } from './TrackDisc';
 import {
   ExpandIcon,
+  MiniPlayerIcon,
   NextIcon,
   PauseIcon,
   PlayIcon,
@@ -13,6 +14,7 @@ import {
   StopIcon,
 } from './icons';
 import { formatDuration } from '../lib/format';
+import { requestToggleMiniPlayer } from '../lib/miniPlayer';
 import { usePlayerState } from '../lib/player';
 import { QueueDrawer } from './QueueDrawer';
 import { PlayerModeControl, PlayerVolumeControl } from './PlayerControls';
@@ -52,6 +54,20 @@ export function PlayerBar() {
                 <p className="truncate text-xs text-muted">{track.artist}</p>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => requestToggleMiniPlayer()}
+                  aria-label={state.isMini ? 'Close mini player' : 'Open mini player'}
+                  title={state.isMini ? 'Close mini player' : 'Open mini player'}
+                  aria-pressed={state.isMini}
+                  className={`${controlButtonClass} ${
+                    state.isMini
+                      ? 'border-rose/45 bg-rose/12 text-rose-soft shadow-[0_0_18px_-10px_rgba(255,92,130,0.55)]'
+                      : ''
+                  }`}
+                >
+                  <MiniPlayerIcon className="h-4 w-4" />
+                </button>
                 <button
                   type="button"
                   onClick={() => setExpanded(true)}

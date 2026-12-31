@@ -295,7 +295,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
       const updated = await UserModel.findOneAndUpdate(
         { _id: user._id, welcomeEmailSentAt: null },
         { $set: { welcomeEmailSentAt: now } },
-        { new: true },
+        { returnDocument: 'after' },
       );
       user.welcomeEmailSentAt = updated?.welcomeEmailSentAt ?? now;
     } catch (err) {
@@ -416,7 +416,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
         const updated = await LoginChallengeModel.findOneAndUpdate(
           { _id: challenge._id, consumedAt: null },
           { $inc: { attempts: 1 } },
-          { new: true },
+          { returnDocument: 'after' },
         );
         const attempts = updated?.attempts ?? OTP_MAX_ATTEMPTS;
         const attemptsRemaining = Math.max(0, OTP_MAX_ATTEMPTS - attempts);
@@ -469,7 +469,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
           attempts: { $lt: OTP_MAX_ATTEMPTS },
         },
         { $set: { consumedAt: now } },
-        { new: true },
+        { returnDocument: 'after' },
       );
       if (!consumed) {
         throw new AppError(400, 'INVALID_CODE', INVALID_CODE_MESSAGE);
@@ -651,7 +651,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
         const updated = await LoginChallengeModel.findOneAndUpdate(
           { _id: challenge._id, consumedAt: null },
           { $inc: { attempts: 1 } },
-          { new: true },
+          { returnDocument: 'after' },
         );
         const attempts = updated?.attempts ?? OTP_MAX_ATTEMPTS;
         const attemptsRemaining = Math.max(0, OTP_MAX_ATTEMPTS - attempts);
@@ -675,7 +675,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
           attempts: { $lt: OTP_MAX_ATTEMPTS },
         },
         { $set: { consumedAt: now } },
-        { new: true },
+        { returnDocument: 'after' },
       );
       if (!consumed) {
         throw new AppError(400, 'INVALID_CODE', INVALID_RESET_CODE_MESSAGE);
@@ -842,7 +842,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
         ? await SessionModel.findOneAndUpdate(
             { _id: oid, userId, revokedAt: null, expiresAt: { $gt: now } },
             { $set: { revokedAt: now } },
-            { new: true },
+            { returnDocument: 'after' },
           )
         : null;
       if (!revoked) {
@@ -868,7 +868,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
         ? await DeviceModel.findOneAndUpdate(
             { _id: oid, userId, revokedAt: null },
             { $set: { revokedAt: now } },
-            { new: true },
+            { returnDocument: 'after' },
           )
         : null;
       if (!device) {
@@ -917,7 +917,7 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
           ? await DeviceModel.findOneAndUpdate(
               { _id: existing._id, userId, revokedAt: null, expiresAt: { $gt: now } },
               { $set: set },
-              { new: true },
+              { returnDocument: 'after' },
             )
           : existing;
       if (!device) {

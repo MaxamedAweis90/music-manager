@@ -87,11 +87,10 @@ npm run build             # tsc --noEmit && vite build
 
 Client UI: dark-red **Ember Signal Deck** aesthetic — Sora + Manrope type, cosmic backdrop
 with folded crimson ribbons and star specks, fixed floating glass deck (only the center
-content scrolls), glowing pill navigation, mobile bottom dock, and a separate floating
-mini-player that appears for the active or last-played track (`localStorage`) with a stop
-button. The mini-player expands into a full player with a circular cover disc, lyrics when
-available, a playlist queue switchable between list/grid views, and a disc-only mode.
-Decorative motion respects `prefers-reduced-motion`.
+content scrolls), glowing pill navigation, and mobile bottom dock. The bottom player opens
+a full player with a circular cover disc, lyrics when available, a playlist queue
+switchable between list/grid views, and a disc-only mode. Decorative motion respects
+`prefers-reduced-motion`.
 
 **Import & Library (Phase 8):** the Import page searches YouTube and shows each result’s
 download state: never-downloaded results use the download icon, tracks already in the
@@ -121,15 +120,28 @@ volume, and a queue button. Both the mini player and expanded player include a c
 cycling playback-mode control (repeat-one for any queue; loop-playlist and random-play for
 playlist queues only) and a volume button whose slider expands upward on hover/focus. The
 queue drawer supports reorder, remove, and clear. Keyboard shortcuts: Space (play/pause, ignored while typing), arrows (seek ±5s),
-`M` (mute), and `N`/`P` (next/previous). Media Session metadata and action handlers are
-registered when available.
+`M` (mute), `N`/`P` (next/previous), and `Shift+M` (mini player). Media Session metadata
+and action handlers are registered when available.
 
 **Resume playback session:** the active track, queue, playback modes, volume, and current
 position are saved locally and to the server (`GET/PUT/DELETE /api/v1/player/session`).
-Refreshing or opening the app in a new tab, browser, or device restores the mini player
-paused on the same track with the seek line at the last saved position — never auto-playing
-or producing a duplicate audio stream. Pressing Play resumes from that position. Explicitly
+Refreshing or opening the app in a new tab, browser, or device restores the player paused
+on the same track with the seek line at the last saved position — never auto-playing or
+producing a duplicate audio stream. Pressing Play resumes from that position. Explicitly
 stopping playback clears the saved session so it does not come back.
+
+**Mini player:** the mini-player button in the player bar and expanded player (or
+`Shift+M`) toggles a compact playback panel with cover/title/artist, seek bar, transport,
+playback mode, volume, and close controls. In the Tauri desktop app it opens the native
+mini popup attached to the main window (transient for it) and hidden until requested. On
+Linux it uses the `Picture-in-Picture` window title so Omarchy/Hyprland pins it as a
+borderless always-on-top popup across workspaces instead of showing a titled floating
+window; it stays usable while switching windows/apps and shares the main window's single
+`<audio>` stream through IPC state snapshots and commands. In browsers that support
+Document Picture-in-Picture it opens a floating PiP window; otherwise it falls back to a
+draggable in-page mini card. Only the header grip is a drag region, so all controls remain
+clickable, and the card position is persisted. Browser tabs cannot force an always-on-top
+window outside Document PiP.
 
 **Categories, playlists & smart filters (Phase 10):** the Library page adds category
 filter chips and a category manager (create with color, rename, delete — deleting a
@@ -169,6 +181,9 @@ Auth API (`/api/v1/auth`): public `POST /login`, `POST /verify`, `POST /resend`,
 `DELETE /sessions/:id`, `PATCH /devices/:id`, `DELETE /devices/:id`).
 
 Tracks API (`/api/v1/tracks`, session required):
+- `GET /tracks/search?q=` → `{ entries }` (YouTube search via `yt-dlp`, results enriched
+  with `downloadState`/`trackId`; rate-limited: 30 requests / 60s per IP; timeout from
+  `YT_DLP_TIMEOUT_MS` → `504 YT_DLP_TIMEOUT`; aborted if the client disconnects)
 - `GET /tracks?cursor=&limit=&q=&storageState=&categoryId=&sort=` → `{ items, nextCursor }`
   (limit default 24 / max 100; `sort` = `createdAt:desc` default, `createdAt:asc`,
   `title:asc|desc`, or `artist:asc|desc`; cursors use keyset pagination on the sort field
@@ -284,7 +299,7 @@ Jobs API (`/api/v1/jobs`, session required):
 
 Media env vars (optional): `YT_DLP_BIN` (`yt-dlp`), `FFMPEG_BIN` (`ffmpeg`),
 `FFPROBE_BIN` (`ffprobe`), `IMPORT_TIMEOUT_MS` (`600000`), `YT_DLP_TIMEOUT_MS` (`60000`,
-used for `yt-dlp --version` and `-U`). On startup the queue marks stale `running` jobs as
+used for YouTube search, `yt-dlp --version`, and `-U`). On startup the queue marks stale `running` jobs as
 failed (`JOB_INTERRUPTED`), clears leftover `storage/tmp/*` entries, and requeues persisted
 `queued` jobs.
 

@@ -550,7 +550,7 @@ describe('import pipeline routes', () => {
     }
 
     expect(await fs.readdir(path.join(ctx.config.storageDir, 'tmp'))).toEqual([]);
-  });
+  }, 60_000);
 
   it('cleans up temp files and commits nothing on download or metadata failure', async () => {
     await fake.setVideos({

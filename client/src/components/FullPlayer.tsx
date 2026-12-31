@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { cx } from '../lib/cx';
 import { formatDuration } from '../lib/format';
+import { requestToggleMiniPlayer } from '../lib/miniPlayer';
 import {
   next,
   previous,
@@ -18,6 +19,7 @@ import {
   GridIcon,
   ListIcon,
   LyricsIcon,
+  MiniPlayerIcon,
   NextIcon,
   PauseIcon,
   PlayIcon,
@@ -164,6 +166,7 @@ export function FullPlayer({ onClose }: { onClose: () => void }) {
     duration,
     buffered,
     seek,
+    isMini,
   } = usePlayerState();
   const [panel, setPanel] = useState<PanelTab>('queue');
   const [queueView, setQueueView] = useState<QueueView>('list');
@@ -239,6 +242,20 @@ export function FullPlayer({ onClose }: { onClose: () => void }) {
             Now playing
           </p>
           <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => requestToggleMiniPlayer()}
+              aria-label={isMini ? 'Close mini player' : 'Open mini player'}
+              title={isMini ? 'Close mini player' : 'Open mini player'}
+              aria-pressed={isMini}
+              className={cx(
+                iconControlClass,
+                isMini &&
+                  'border-rose/45 bg-rose/12 text-rose-soft shadow-[0_0_18px_-10px_rgba(255,92,130,0.55)]',
+              )}
+            >
+              <MiniPlayerIcon className="h-[18px] w-[18px]" />
+            </button>
             {discOnly ? (
               <button
                 type="button"

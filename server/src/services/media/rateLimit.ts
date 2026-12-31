@@ -11,16 +11,18 @@ export const DEFAULT_IMPORT_RATE_LIMITS: ImportRateLimits = {
   max: 10,
 };
 
+export const DEFAULT_SEARCH_RATE_LIMITS: ImportRateLimits = {
+  windowMs: 60 * 1000,
+  max: 30,
+};
+
 function rateLimitHandler(_req: Request, res: Response): void {
   res.status(429).json({
     error: { code: 'RATE_LIMITED', message: 'Too many requests. Please try again later.' },
   });
 }
 
-export function createImportRateLimiter(
-  overrides: Partial<ImportRateLimits> = {},
-): RateLimitRequestHandler {
-  const limits: ImportRateLimits = { ...DEFAULT_IMPORT_RATE_LIMITS, ...overrides };
+function createRateLimiter(limits: ImportRateLimits): RateLimitRequestHandler {
   return rateLimit({
     windowMs: limits.windowMs,
     limit: limits.max,
@@ -29,4 +31,16 @@ export function createImportRateLimiter(
     standardHeaders: 'draft-8',
     legacyHeaders: false,
   });
+}
+
+export function createImportRateLimiter(
+  overrides: Partial<ImportRateLimits> = {},
+): RateLimitRequestHandler {
+  return createRateLimiter({ ...DEFAULT_IMPORT_RATE_LIMITS, ...overrides });
+}
+
+export function createSearchRateLimiter(
+  overrides: Partial<ImportRateLimits> = {},
+): RateLimitRequestHandler {
+  return createRateLimiter({ ...DEFAULT_SEARCH_RATE_LIMITS, ...overrides });
 }

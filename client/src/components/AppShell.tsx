@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type ComponentType, type SVGProps } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
@@ -6,7 +5,6 @@ import { authApi, authKeys, useMeQuery } from '../api/auth';
 import { cx } from '../lib/cx';
 import { setAuthNotice } from '../lib/authNotice';
 import { getErrorMessage } from '../lib/errors';
-import { usePlayerStore } from '../lib/player';
 import { CosmicBackdrop } from './CosmicBackdrop';
 import {
   ImportIcon,
@@ -18,7 +16,7 @@ import {
 } from './icons';
 import { Skeleton } from './Skeleton';
 import { AudioController } from './AudioController';
-import { MiniPlayerTrigger } from './MiniPlayerTrigger';
+import { MiniPlayerHost } from './MiniPlayerHost';
 import { PlaybackSessionSync } from './PlaybackSessionSync';
 import { PlayerBar } from './PlayerBar';
 import { SignalOrb } from './SignalOrb';
@@ -55,29 +53,11 @@ export default function AppShell() {
   const meQuery = useMeQuery();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const { toggleMini } = usePlayerStore();
   const [logoutError, setLogoutError] = useState<string | null>(null);
 
   const logoutMutation = useMutation({
     mutationFn: () => authApi.logout(),
   });
-
-  // Global keyboard shortcut: Shift+M
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      // Ignore if typing in input/textarea
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
-        return;
-      }
-      if (e.shiftKey && e.key.toLowerCase() === 'm') {
-        e.preventDefault();
-        toggleMini();
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [toggleMini]);
 
   async function handleLogout(): Promise<void> {
     setLogoutError(null);
@@ -228,7 +208,7 @@ export default function AppShell() {
       <PlaybackSessionSync />
       <AudioController />
       <PlayerBar />
-      <MiniPlayerTrigger />
+      <MiniPlayerHost />
     </div>
   );
 }

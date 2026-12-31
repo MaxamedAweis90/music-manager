@@ -280,6 +280,36 @@ export function MinimizeIcon(props: IconProps) {
   );
 }
 
+export function MiniPlayerIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <rect x="3" y="5" width="18" height="14" rx="2.5" />
+      <rect
+        x="11.5"
+        y="11"
+        width="7.5"
+        height="5.5"
+        rx="1.2"
+        fill="currentColor"
+        stroke="none"
+      />
+    </IconBase>
+  );
+}
+
+export function GripIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <circle cx="9" cy="6.5" r="1" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="6.5" r="1" fill="currentColor" stroke="none" />
+      <circle cx="9" cy="12" r="1" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="12" r="1" fill="currentColor" stroke="none" />
+      <circle cx="9" cy="17.5" r="1" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="17.5" r="1" fill="currentColor" stroke="none" />
+    </IconBase>
+  );
+}
+
 export function PreviousIcon(props: IconProps) {
   return (
     <IconBase {...props}>
